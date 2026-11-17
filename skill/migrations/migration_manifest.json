@@ -1,0 +1,10 @@
+{
+  "migrations": [
+    {
+      "version": 1,
+      "name": "001_initial_schema",
+      "file": "001_initial_schema.sql",
+      "description": "Initial schema migration for ContextOS global and project databases"
+    }
+  ]
+}
