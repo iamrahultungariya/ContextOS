@@ -272,7 +272,7 @@ Run: `pytest tests/test_archive_snapshots_backup.py -v` (Expect PASS).
 - Consumes: `DatabaseManager`, `JSONLArchive`, entity schemas.
 - Produces: `ChatMemoryEngine`, `ProjectMemoryEngine`, `GlobalMemoryEngine`, `MemoryIntegrityEngine`.
 
-- [ ] **Step 1: Write the failing test for memory engines, provenance, and contradiction detection**
+- [x] **Step 1: Write the failing test for memory engines, provenance, and contradiction detection**
 ```python
 def test_memory_isolation_and_contradiction(tmp_path):
     from contextos.memory.project_memory import ProjectMemoryEngine
@@ -283,13 +283,13 @@ def test_memory_isolation_and_contradiction(tmp_path):
     # Store fact 2: "Project migrated to Next.js App Router" (contradicts fact 1)
     # Verify fact 1 is marked superseded, fact 2 is active and linked to fact 1.
 ```
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 Run: `pytest tests/test_memory_engines.py -v` (Expect FAIL).
-- [ ] **Step 3: Implement Chat, Project, Global, and Integrity engines**
+- [x] **Step 3: Implement Chat, Project, Global, and Integrity engines**
 Implement strict isolation, atomic persistence, provenance classification, confidence scores, contradiction detection linking superseded decisions/facts, and cross-project boundaries.
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 Run: `pytest tests/test_memory_engines.py -v` (Expect PASS).
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 `git add src/contextos/memory/ tests/test_memory_engines.py && git commit -m "feat(memory): implement chat, project, global memory engines and contradiction detector"`
 
 ---
@@ -308,20 +308,20 @@ Run: `pytest tests/test_memory_engines.py -v` (Expect PASS).
 - Consumes: `fastembed`, `sqlite-vec`, `DatabaseManager`.
 - Produces: `LocalEmbeddingService`, `FTS5Searcher`, `VectorSearcher`, `HybridRetrievalEngine.search(project_id, query, top_k)`.
 
-- [ ] **Step 1: Write the failing test for hybrid retrieval with FTS5 and sqlite-vec**
+- [x] **Step 1: Write the failing test for hybrid retrieval with FTS5 and sqlite-vec**
 ```python
 def test_hybrid_retrieval_ranking(tmp_path):
     from contextos.retrieval.hybrid import HybridRetrievalEngine
     # Index technical term "PRAGMA journal_mode=WAL" and semantic query "database write-ahead log performance"
     # Verify exact keyword match + semantic similarity combine via Reciprocal Rank Fusion (RRF)
 ```
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 Run: `pytest tests/test_hybrid_retrieval.py -v` (Expect FAIL).
-- [ ] **Step 3: Implement LocalEmbeddingService (fastembed BAAI/bge-small-en-v1.5), FTS5Searcher, VectorSearcher, and HybridRetrievalEngine**
+- [x] **Step 3: Implement LocalEmbeddingService (fastembed BAAI/bge-small-en-v1.5), FTS5Searcher, VectorSearcher, and HybridRetrievalEngine**
 Implement local embedding generation with caching, SQLite FTS5 table indexing with BM25 ranking, sqlite-vec `vec_distance_cosine` queries, and RRF weighted rank fusion combining keyword match, semantic similarity, recency decay, and provenance confidence.
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 Run: `pytest tests/test_hybrid_retrieval.py -v` (Expect PASS).
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 `git add src/contextos/retrieval/ tests/test_hybrid_retrieval.py && git commit -m "feat(retrieval): implement FTS5 lexical, fastembed local vector, and hybrid RRF search"`
 
 ---
