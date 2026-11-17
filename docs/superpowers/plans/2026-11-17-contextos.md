@@ -340,7 +340,7 @@ Run: `pytest tests/test_hybrid_retrieval.py -v` (Expect PASS).
 - Consumes: `HybridRetrievalEngine`, `ProjectMemoryEngine`, `ChatMemoryEngine`.
 - Produces: `ContextBudget`, `DeterministicPruner`, `LossAwareSummarizer`, `ContextManager.build_working_context(stage=1..6)`.
 
-- [ ] **Step 1: Write the failing test for progressive context loading (Stages 1-6) and deterministic pruning**
+- [x] **Step 1: Write the failing test for progressive context loading (Stages 1-6) and deterministic pruning**
 ```python
 def test_progressive_context_loading_and_pruning(tmp_path):
     from contextos.context.manager import ContextManager
@@ -348,13 +348,13 @@ def test_progressive_context_loading_and_pruning(tmp_path):
     # Verify Stage 1 -> Stage 6 progressive escalation
     # Verify deterministic pruning never drops user instructions or active constraints
 ```
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 Run: `pytest tests/test_context_manager.py -v` (Expect FAIL).
-- [ ] **Step 3: Implement ContextManager, Budget, Pruner, and Summarizer**
+- [x] **Step 3: Implement ContextManager, Budget, Pruner, and Summarizer**
 Implement 6 progressive loading stages; priority hierarchy: (1. Safety/System, 2. User Instructions, 3. Constraints, 4. Active State, 5. Project Facts, 6. Decisions, 7. Execution Evidence, 8. Supporting, 9. Low-relevance history); deterministic pruning; and hash-validated loss-aware summarization.
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 Run: `pytest tests/test_context_manager.py -v` (Expect PASS).
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 `git add src/contextos/context/ tests/test_context_manager.py && git commit -m "feat(context): implement progressive context loading, adaptive budgeting, and deterministic pruning"`
 
 ---
@@ -373,7 +373,7 @@ Run: `pytest tests/test_context_manager.py -v` (Expect PASS).
 - Consumes: `ContextManager`, `DatabaseManager`, `SnapshotManager`.
 - Produces: `CognitiveController`, `SequentialExecutionEngine`, `CheckpointRecoveryEngine`, `VerificationEngine`.
 
-- [ ] **Step 1: Write the failing test for execution modes, single-model sequential execution, checkpoints, and 4-pass verification**
+- [x] **Step 1: Write the failing test for execution modes, single-model sequential execution, checkpoints, and 4-pass verification**
 ```python
 def test_sequential_execution_and_recovery(tmp_path):
     from contextos.execution.controller import CognitiveController
@@ -386,13 +386,13 @@ def test_sequential_execution_and_recovery(tmp_path):
     # Test Long-Horizon checkpoint creation, interruption simulation, and recovery
     # Test 4-pass verification (Completeness, Accuracy, Consistency, Adversarial)
 ```
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 Run: `pytest tests/test_execution_engine.py -v` (Expect FAIL).
-- [ ] **Step 3: Implement CognitiveController, SequentialExecutionEngine, CheckpointRecoveryEngine, and VerificationEngine**
+- [x] **Step 3: Implement CognitiveController, SequentialExecutionEngine, CheckpointRecoveryEngine, and VerificationEngine**
 Enforce single-model sequential workflow (NO subagents); implement checkpoint state serialization; implement recovery procedure checking file hashes and project facts; and implement 4-pass verification.
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 Run: `pytest tests/test_execution_engine.py -v` (Expect PASS).
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 `git add src/contextos/execution/ tests/test_execution_engine.py && git commit -m "feat(execution): implement sequential execution, checkpoint recovery, and 4-pass verifier"`
 
 ---
