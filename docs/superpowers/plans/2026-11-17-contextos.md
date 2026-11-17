@@ -145,7 +145,7 @@ c:\Users\Rahul\OneDrive\Desktop\ContextOS/
 - Consumes: Standard library, `pydantic`, `pyyaml`.
 - Produces: `ContextOSConfig`, `load_config()`, `SourceType`, `VerificationStatus`, `ExecutionMode`, `Project`, `Chat`, `Message`, `ChatMemory`, `ProjectFact`, `Decision`, `TaskCheckpoint`, `TaskState`.
 
-- [ ] **Step 1: Write the failing test for configuration and data models**
+- [x] **Step 1: Write the failing test for configuration and data models**
 ```python
 def test_config_and_entity_validation():
     from contextos.config import load_config
@@ -165,13 +165,13 @@ def test_config_and_entity_validation():
     )
     assert fact.source_type == "verified_fact"
 ```
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 Run: `pytest tests/test_config_models.py -v` (Expect FAIL: ModuleNotFoundError).
-- [ ] **Step 3: Implement data models, enums, YAML configs, and config loader**
+- [x] **Step 3: Implement data models, enums, YAML configs, and config loader**
 Implement `SourceType`, `VerificationStatus`, `ExecutionMode`, entity classes with SHA-256 hash generation, and `ContextOSConfig` in `src/contextos/config.py`.
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 Run: `pytest tests/test_config_models.py -v` (Expect PASS).
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 `git add pyproject.toml src/contextos/ contextos/config/ tests/test_config_models.py && git commit -m "feat(core): initialize project config and entity data models"`
 
 ---
@@ -190,7 +190,7 @@ Run: `pytest tests/test_config_models.py -v` (Expect PASS).
 - Consumes: `sqlite3`, `sqlite-vec`, `ContextOSConfig`.
 - Produces: `DatabaseManager`, `get_global_connection()`, `get_project_connection(project_id)`, `MigrationRunner.apply_migrations()`.
 
-- [ ] **Step 1: Write the failing test for database initialization, WAL mode, sqlite-vec loading, and migrations**
+- [x] **Step 1: Write the failing test for database initialization, WAL mode, sqlite-vec loading, and migrations**
 ```python
 def test_project_and_global_db_isolation(tmp_path):
     from contextos.storage.db import DatabaseManager
@@ -211,13 +211,13 @@ def test_project_and_global_db_isolation(tmp_path):
         assert "project_facts" in tables
         assert "task_checkpoints" in tables
 ```
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 Run: `pytest tests/test_storage_migrations.py -v` (Expect FAIL).
-- [ ] **Step 3: Implement DatabaseManager and MigrationRunner**
+- [x] **Step 3: Implement DatabaseManager and MigrationRunner**
 Implement atomic connection management with WAL pragma, foreign keys enabled, `sqlite_vec.load(conn)`, safe schema migration runner tracking `schema_version`, and create `001_initial_schema.sql` covering all project tables and global tables.
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 Run: `pytest tests/test_storage_migrations.py -v` (Expect PASS).
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 `git add src/contextos/storage/ skill/migrations/ tests/test_storage_migrations.py && git commit -m "feat(storage): implement SQLite connection manager, WAL mode, sqlite-vec, and migrations"`
 
 ---
@@ -234,7 +234,7 @@ Run: `pytest tests/test_storage_migrations.py -v` (Expect PASS).
 - Consumes: `DatabaseManager`, `Message`, `ChatState`, `ProjectState`.
 - Produces: `JSONLArchive.append_message()`, `JSONLArchive.verify_integrity()`, `SnapshotManager.generate_project_snapshot()`, `SnapshotManager.generate_chat_snapshot()`, `BackupManager.backup_project()`, `BackupManager.restore_project()`.
 
-- [ ] **Step 1: Write the failing test for append-only JSONL archive, snapshot generation, and SQLite backup**
+- [x] **Step 1: Write the failing test for append-only JSONL archive, snapshot generation, and SQLite backup**
 ```python
 def test_jsonl_append_and_backup_restore(tmp_path):
     from contextos.storage.jsonl_archive import JSONLArchive
@@ -247,13 +247,13 @@ def test_jsonl_append_and_backup_restore(tmp_path):
     archive.append_message("proj-1", "c1", msg)
     assert archive.verify_archive_integrity("proj-1", "c1") is True
 ```
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 Run: `pytest tests/test_archive_snapshots_backup.py -v` (Expect FAIL).
-- [ ] **Step 3: Implement JSONLArchive, SnapshotManager, and BackupManager**
+- [x] **Step 3: Implement JSONLArchive, SnapshotManager, and BackupManager**
 Implement append-only JSONL writing with hash chaining and integrity check; Markdown snapshot formatting conforming to spec; and SQLite online backup (`VACUUM INTO` / `sqlite3.Connection.backup`) with backup verification.
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 Run: `pytest tests/test_archive_snapshots_backup.py -v` (Expect PASS).
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 `git add src/contextos/storage/ tests/test_archive_snapshots_backup.py && git commit -m "feat(storage): implement JSONL archive, snapshots, and backup manager"`
 
 ---
