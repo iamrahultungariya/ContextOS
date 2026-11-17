@@ -1,0 +1,11 @@
+fact_id: "{{fact_id}}"
+project_id: "{{project_id}}"
+category: "{{category}}"
+content: "{{content}}"
+source_chat_id: "{{chat_id}}"
+source_type: "verified_fact"
+confidence: 1.0
+verification_status: "verified"
+version: 1
+created_at: {{timestamp}}
+status: "active"

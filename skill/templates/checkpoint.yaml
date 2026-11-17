@@ -1,0 +1,19 @@
+checkpoint_id: "{{checkpoint_id}}"
+project_id: "{{project_id}}"
+chat_id: "{{chat_id}}"
+task_id: "{{task_id}}"
+stage_id: "{{stage_id}}"
+timestamp: {{timestamp}}
+
+completed_items:
+  - "{{completed_item}}"
+
+pending_items:
+  - "{{pending_item}}"
+
+blockers: []
+
+next_action: "{{next_action}}"
+
+referenced_files:
+  "{{file_path}}": "{{file_sha256}}"
