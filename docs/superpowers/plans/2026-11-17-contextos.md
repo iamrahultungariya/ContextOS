@@ -506,7 +506,7 @@ Run: `pytest tests/test_skill_packaging.py -v` (Expect PASS).
 - Consumes: All ContextOS engines, simulated baseline agent tasks.
 - Produces: 30 standardized evaluation tasks across 10 categories, automated benchmark harness executing the comparison, and verified empirical metrics report.
 
-- [ ] **Step 1: Write test for benchmark harness execution**
+- [x] **Step 1: Write test for benchmark harness execution**
 ```python
 def test_benchmark_runner_execution():
     from evaluations.run_benchmarks import BenchmarkRunner
@@ -515,13 +515,13 @@ def test_benchmark_runner_execution():
     assert len(results["tasks"]) == 3
     assert "metrics" in results
 ```
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 Run: `pytest tests/test_benchmark_harness.py -v` (Expect FAIL).
-- [ ] **Step 3: Implement 30 benchmark tasks, evaluation rubric, and benchmark harness**
+- [x] **Step 3: Implement 30 benchmark tasks, evaluation rubric, and benchmark harness**
 Detail 30 tasks across the 10 required categories (Long-context retention, Project knowledge retrieval, Cross-chat continuity, Complex coding, Research, Multi-stage execution, Contradiction handling, Checkpoint recovery, Output completeness, Token efficiency); implement `run_benchmarks.py` measuring task completion rate, requirement retention, precision/recall, error rate, tokens, latency, recovery success, and memory integrity.
-- [ ] **Step 4: Run test and execute benchmarks**
+- [x] **Step 4: Run test and execute benchmarks**
 Run: `pytest tests/test_benchmark_harness.py -v` and `python evaluations/run_benchmarks.py`.
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 `git add evaluations/ tests/test_benchmark_harness.py && git commit -m "feat(eval): implement 30-task benchmark suite, evaluation rubric, and automated runner"`
 
 ---
