@@ -1,0 +1,11 @@
+version: "1.0.0"
+environment: "production"
+log_level: "INFO"
+execution:
+  default_mode: "deep"
+  allow_quick_prompt: true
+  enforce_verification_passes: true
+context_management:
+  token_budget_threshold: 0.85
+  max_working_tokens: 32000
+  compression_enabled: true

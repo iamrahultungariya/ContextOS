@@ -1,0 +1,22 @@
+root_dir: "contextos"
+global_dir: "contextos/global"
+projects_dir: "contextos/projects"
+backups_dir: "contextos/backups"
+logs_dir: "contextos/logs"
+indexes_dir: "contextos/indexes"
+
+sqlite:
+  journal_mode: "WAL"
+  synchronous: "NORMAL"
+  foreign_keys: true
+  busy_timeout_ms: 10000
+
+jsonl:
+  enabled: true
+  hash_chaining: true
+  auto_flush: true
+
+snapshots:
+  enabled: true
+  format: "markdown"
+  auto_generate_on_checkpoint: true
