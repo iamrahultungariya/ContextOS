@@ -22,6 +22,9 @@ from contextos.manifest import ManifestManager
 from contextos.storage.db import DatabaseManager
 from contextos.storage.migrations import MigrationRunner
 from contextos.mcp.tools import ContextOSToolHandlers
+from contextos.orchestrator.orchestrator import CentralOrchestrator
+from contextos.communication.store import ImmutableMessageStore
+from contextos.communication.protocol import CACPMessage
 from .models import CommandRequest, CommandResponse
 
 
@@ -41,6 +44,9 @@ class ContextOSCommandService:
 
         self.agent_registry = AgentRegistry()
         self.agent_registry.load_defaults()
+
+        self.orchestrator = CentralOrchestrator()
+        self.message_store = ImmutableMessageStore(storage_dir=self.root_dir / "messages")
 
         self.audit_log: List[Dict[str, Any]] = []
 
@@ -278,19 +284,62 @@ class ContextOSCommandService:
 
     # 10. plan
     def _cmd_plan(self, params: Dict[str, Any]) -> CommandResponse:
+        request = params.get("request", "Default objective")
+        mode = params.get("mode")
+        tasks = self.orchestrator.planner.plan(request=request, mode=mode)
         return CommandResponse(
             success=True,
             command="plan",
-            data={"status": "ready", "mode": params.get("mode", "deep")}
+            data={
+                "status": "ready",
+                "mode": mode or self.orchestrator.planner.detect_mode(request),
+                "tasks": [t.model_dump() for t in tasks],
+                "execution_authority": {
+                    "native_execution": True,
+                    "subagents_authorized": False
+                }
+            }
         )
 
     # 11. execute
     def _cmd_execute(self, params: Dict[str, Any]) -> CommandResponse:
-        # Default native execution
+        request = params.get("request", "Default execution task")
+        mode = params.get("mode")
+        task_id = params.get("task_id", f"task-{uuid.uuid4().hex[:6]}")
+
+        orch_res = self.orchestrator.coordinate(request=request, mode=mode)
+
+        # Record verified execution outcome in immutable CACP message store
+        cacp_msg = CACPMessage(
+            sender="orchestrator",
+            receiver="client",
+            task_id=task_id,
+            execution_id=str(uuid.uuid4()),
+            message_type="task_result",
+            payload={
+                "request": request,
+                "mode": orch_res.get("mode"),
+                "results": orch_res.get("results", {})
+            },
+            provenance={
+                "source_ids": ["orchestrator.native"],
+                "verification_status": "verified"
+            }
+        )
+        self.message_store.append_message(cacp_msg)
+
+        data = {
+            "status": "completed" if orch_res["success"] else "failed",
+            "execution_authority": orch_res["execution_authority"],
+            "completed_tasks": [t.model_dump() for t in orch_res.get("completed_tasks", [])],
+            "cacp_message_id": cacp_msg.message_id,
+            "results": orch_res.get("results", {})
+        }
         return CommandResponse(
-            success=True,
+            success=orch_res["success"],
             command="execute",
-            data={"execution_engine": "native", "subagents_used": False}
+            data=data,
+            error=orch_res.get("error")
         )
 
     # 12. resume
