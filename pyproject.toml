@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "contextos"
-version = "1.0.0"
+version = "0.9.0"
 description = "ContextOS: Cognitive Context & Memory Orchestration System"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -20,6 +20,10 @@ dependencies = [
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[project.scripts]
+contextos = "contextos.cli:main"
+
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 testpaths = ["tests"]
+asyncio_default_fixture_loop_scope = "function"

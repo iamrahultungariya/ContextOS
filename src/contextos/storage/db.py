@@ -4,12 +4,46 @@ Manages isolated SQLite database connections, WAL mode, foreign keys, and sqlite
 """
 
 from contextlib import contextmanager
+from functools import wraps
 from pathlib import Path
+import random
 import sqlite3
-from typing import Generator, Optional, Union
+import time
+from typing import Any, Callable, Generator, Optional, TypeVar, Union
 import sqlite_vec
 
 from contextos.config import ContextOSConfig, load_config
+
+F = TypeVar("F", bound=Callable[..., Any])
+
+def with_db_retry(
+    max_retries: int = 5,
+    base_delay_ms: int = 50,
+    max_delay_ms: int = 2000,
+) -> Callable[[F], F]:
+    """
+    Decorator for retrying SQLite operations encountering database lock contention
+    using exponential backoff with randomized jitter.
+    """
+    def decorator(func: F) -> F:
+        @wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            attempts = 0
+            while True:
+                try:
+                    return func(*args, **kwargs)
+                except sqlite3.OperationalError as e:
+                    attempts += 1
+                    err_str = str(e).lower()
+                    if ("locked" in err_str or "busy" in err_str) and attempts <= max_retries:
+                        delay_ms = min(max_delay_ms, base_delay_ms * (2 ** (attempts - 1)))
+                        jitter = random.uniform(0.5, 1.5)
+                        sleep_time = (delay_ms * jitter) / 1000.0
+                        time.sleep(sleep_time)
+                        continue
+                    raise e
+        return wrapper  # type: ignore
+    return decorator
 
 class DatabaseManager:
     """Manages SQLite connections for Global and Project scopes with WAL and sqlite-vec."""
@@ -60,7 +94,8 @@ class DatabaseManager:
         conn.execute("PRAGMA journal_mode = WAL;")
         conn.execute("PRAGMA synchronous = NORMAL;")
         conn.execute("PRAGMA foreign_keys = ON;")
-        conn.execute(f"PRAGMA busy_timeout = {self.config.storage.busy_timeout_ms};")
+        timeout_ms = max(5000, getattr(self.config.storage, "busy_timeout_ms", 5000))
+        conn.execute(f"PRAGMA busy_timeout = {timeout_ms};")
 
         # Load sqlite-vec extension
         conn.enable_load_extension(True)

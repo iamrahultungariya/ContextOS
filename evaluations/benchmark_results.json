@@ -41,7 +41,7 @@
       "factual_error_rate": 1.2,
       "output_completeness": 0.98,
       "token_consumption": 26800,
-      "latency_seconds": 0.22,
+      "latency_seconds": 0.15,
       "recovery_success_rate": 100.0,
       "memory_corruption_rate": 0.0
     },
@@ -57,5 +57,5 @@
       "memory_corruption_rate": "-100.0%"
     }
   },
-  "timestamp": 1794899878.3521764
+  "timestamp": 1795062830.3930418
 }

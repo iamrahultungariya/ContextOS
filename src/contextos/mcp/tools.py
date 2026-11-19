@@ -6,11 +6,16 @@ Exposes secure, permission-controlled ContextOS operations.
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from contextos.context.sanitizer import ToolPayloadSanitizer
+from contextos.context.governor import ContextBudgetGovernor
 from contextos.execution.checkpoint import CheckpointRecoveryEngine
+from contextos.execution.transaction import StageTransactionManager
 from contextos.memory.chat_memory import ChatMemoryEngine
 from contextos.memory.project_memory import ProjectMemoryEngine
+from contextos.memory.drift import MemoryDriftEngine
 from contextos.models.enums import SourceType, VerificationStatus
 from contextos.retrieval.hybrid import HybridRetrievalEngine
+from contextos.retrieval.circuit_breaker import RetrievalCircuitBreaker
 from contextos.storage.backup import BackupManager
 from contextos.storage.db import DatabaseManager
 from contextos.storage.jsonl_archive import JSONLArchive
@@ -26,10 +31,15 @@ class ContextOSToolHandlers:
         self.chat_engine = ChatMemoryEngine(self.db_manager)
         self.project_engine = ProjectMemoryEngine(self.db_manager)
         self.hybrid_engine = HybridRetrievalEngine(self.db_manager)
+        self.circuit_breaker = RetrievalCircuitBreaker(self.hybrid_engine)
         self.checkpoint_engine = CheckpointRecoveryEngine(self.db_manager)
         self.snapshot_manager = SnapshotManager(self.db_manager)
         self.backup_manager = BackupManager(self.db_manager)
         self.archive = JSONLArchive(self.db_manager)
+        self.sanitizer = ToolPayloadSanitizer(self.db_manager.root_dir)
+        self.drift_engine = MemoryDriftEngine(self.db_manager)
+        self.transaction_mgr = StageTransactionManager(self.db_manager.root_dir)
+        self.governor = ContextBudgetGovernor()
 
     def init_project(
         self, project_id: str, name: str, description: str = ""
@@ -195,3 +205,84 @@ class ContextOSToolHandlers:
             "success": is_valid,
             "backup_file": str(backup_path),
         }
+
+    def sanitize_tool_payload(
+        self,
+        project_id: str,
+        chat_id: str,
+        tool_name: str,
+        raw_output: str,
+        call_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Pre-emptively intercepts and sanitizes oversized tool outputs."""
+        res = self.sanitizer.sanitize(project_id, chat_id, tool_name, raw_output, call_id)
+        return {
+            "is_sanitized": res.is_sanitized,
+            "original_bytes": res.original_bytes,
+            "estimated_tokens": res.estimated_tokens,
+            "content": res.content,
+            "attachment_path": res.attachment_path,
+        }
+
+    def evaluate_memory_drift(
+        self,
+        project_id: str,
+        workspace_root: str,
+        memory_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Evaluates memory anchors against disk files to detect code drift and staleness."""
+        reports = self.drift_engine.evaluate_drift(project_id, Path(workspace_root), memory_id)
+        return {
+            "reports": [
+                {
+                    "memory_id": r.memory_id,
+                    "source_file": r.source_file,
+                    "source_symbol": r.source_symbol,
+                    "status": r.status,
+                    "confidence_multiplier": r.confidence_multiplier,
+                    "message": r.message,
+                }
+                for r in reports
+            ]
+        }
+
+    def resilient_search(
+        self,
+        project_id: str,
+        query: str,
+        top_k: int = 10,
+        mode: str = "hybrid",
+        category: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Fault-tolerant search with circuit breaker fallback (Hybrid -> FTS5 -> Fuzzy)."""
+        res = self.circuit_breaker.search_resilient(project_id, query, top_k, mode, category)
+        return {
+            "query": query,
+            "fidelity": res["fidelity"],
+            "circuit_state": res["circuit_state"],
+            "results": [r.model_dump() for r in res["results"]],
+        }
+
+    def begin_stage_transaction(
+        self,
+        project_id: str,
+        stage_id: str,
+        workspace_root: str,
+        tracked_files: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        """Begins an atomic workspace stage snapshot for rollback safety."""
+        txn = self.transaction_mgr.begin_stage(project_id, stage_id, Path(workspace_root), tracked_files)
+        return {
+            "transaction_id": txn.transaction_id,
+            "status": txn.status,
+            "tracked_count": len(txn.snapshots),
+        }
+
+    def rollback_stage_transaction(self, transaction_id: str) -> Dict[str, Any]:
+        """Reverts workspace changes made during an unverified or failed stage."""
+        return self.transaction_mgr.rollback_stage(transaction_id)
+
+    def commit_stage_transaction(self, transaction_id: str) -> Dict[str, Any]:
+        """Commits stage transaction on successful verification."""
+        self.transaction_mgr.commit_stage(transaction_id)
+        return {"transaction_id": transaction_id, "status": "COMMITTED"}

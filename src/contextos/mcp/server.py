@@ -69,6 +69,30 @@ def create_mcp_server(handlers: Optional[ContextOSToolHandlers] = None) -> MCPSe
     def create_backup(project_id: str) -> Dict[str, Any]:
         return tool_handlers.create_backup(project_id)
 
+    @server.tool(name="contextos_sanitize_tool_payload", description="Pre-emptively sanitize oversized tool outputs to prevent context overflow.")
+    def sanitize_tool_payload(project_id: str, chat_id: str, tool_name: str, raw_output: str, call_id: Optional[str] = None) -> Dict[str, Any]:
+        return tool_handlers.sanitize_tool_payload(project_id, chat_id, tool_name, raw_output, call_id)
+
+    @server.tool(name="contextos_evaluate_memory_drift", description="Detect code drift by checking disk file hashes against memory anchors.")
+    def evaluate_memory_drift(project_id: str, workspace_root: str, memory_id: Optional[str] = None) -> Dict[str, Any]:
+        return tool_handlers.evaluate_memory_drift(project_id, workspace_root, memory_id)
+
+    @server.tool(name="contextos_resilient_search", description="Fault-tolerant hybrid search with automatic FTS5 and fuzzy fallback if vector runtime fails.")
+    def resilient_search(project_id: str, query: str, top_k: int = 10, mode: str = "hybrid") -> Dict[str, Any]:
+        return tool_handlers.resilient_search(project_id, query, top_k, mode)
+
+    @server.tool(name="contextos_stage_begin", description="Begin an atomic stage transaction snapshotting workspace files before modification.")
+    def stage_begin(project_id: str, stage_id: str, workspace_root: str, tracked_files: Optional[List[str]] = None) -> Dict[str, Any]:
+        return tool_handlers.begin_stage_transaction(project_id, stage_id, workspace_root, tracked_files)
+
+    @server.tool(name="contextos_stage_rollback", description="Rollback workspace modifications made during a failed or unverified stage.")
+    def stage_rollback(transaction_id: str) -> Dict[str, Any]:
+        return tool_handlers.rollback_stage_transaction(transaction_id)
+
+    @server.tool(name="contextos_stage_commit", description="Commit stage transaction after verification passes cleanly.")
+    def stage_commit(transaction_id: str) -> Dict[str, Any]:
+        return tool_handlers.commit_stage_transaction(transaction_id)
+
     return server
 
 def main():

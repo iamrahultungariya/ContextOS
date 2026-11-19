@@ -70,3 +70,20 @@ def test_mcp_tool_handlers_and_operations(tmp_path):
     # 10. verify_integrity
     integ_res = handlers.verify_integrity("proj-mcp-1", "chat-mcp-1")
     assert integ_res["valid"] is True
+
+    # 11. sanitize_tool_payload
+    san_res = handlers.sanitize_tool_payload("proj-mcp-1", "chat-mcp-1", "pytest", "All 10 tests passed.")
+    assert san_res["is_sanitized"] is False
+
+    # 12. resilient_search
+    res_search = handlers.resilient_search("proj-mcp-1", "SQLite WAL mode", top_k=5)
+    assert "fidelity" in res_search
+    assert len(res_search["results"]) >= 1
+
+    # 13. begin, commit, rollback stage transactions
+    workspace_dir = tmp_path / "workspace"
+    workspace_dir.mkdir(exist_ok=True)
+    stage_res = handlers.begin_stage_transaction("proj-mcp-1", "stage-1", str(workspace_dir))
+    assert stage_res["status"] == "ACTIVE"
+    commit_res = handlers.commit_stage_transaction(stage_res["transaction_id"])
+    assert commit_res["status"] == "COMMITTED"

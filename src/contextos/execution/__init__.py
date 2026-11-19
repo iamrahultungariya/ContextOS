@@ -7,6 +7,7 @@ from contextos.execution.controller import CognitiveController
 from contextos.execution.sequential import SequentialExecutionEngine
 from contextos.execution.checkpoint import CheckpointRecoveryEngine
 from contextos.execution.verifier import VerificationEngine, VerificationReport
+from contextos.execution.transaction import StageTransactionManager, StageTransaction, FileSnapshot
 
 __all__ = [
     "CognitiveController",
@@ -14,4 +15,7 @@ __all__ = [
     "CheckpointRecoveryEngine",
     "VerificationEngine",
     "VerificationReport",
+    "StageTransactionManager",
+    "StageTransaction",
+    "FileSnapshot",
 ]
