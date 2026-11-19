@@ -1,0 +1,17 @@
+{
+  "agent_id": "documentation",
+  "version": "1.0.0",
+  "display_name": "Documentation Specialist",
+  "role": "documentation",
+  "description": "Maintains accurate architectural documentation, guides, and API specifications",
+  "supported_task_types": ["docs_authoring", "api_docs", "architecture_documentation"],
+  "capabilities": ["technical_writing", "markdown_authoring", "spec_generation"],
+  "permissions": {
+    "memory_read": true,
+    "memory_write": true,
+    "filesystem_write": true
+  },
+  "input_schema": "doc_req.v1",
+  "output_contract": "documentation_bundle.v1",
+  "enabled": true
+}

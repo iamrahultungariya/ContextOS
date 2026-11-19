@@ -1,0 +1,17 @@
+{
+  "agent_id": "tester",
+  "version": "1.0.0",
+  "display_name": "QA & Test Engineer",
+  "role": "testing",
+  "description": "Constructs comprehensive unit, integration, and regression test suites",
+  "supported_task_types": ["test_authoring", "regression_testing", "edge_case_fuzzing"],
+  "capabilities": ["unit_testing", "integration_testing", "boundary_validation"],
+  "permissions": {
+    "memory_read": true,
+    "memory_write": true,
+    "filesystem_write": true
+  },
+  "input_schema": "test_req.v1",
+  "output_contract": "test_suite.v1",
+  "enabled": true
+}

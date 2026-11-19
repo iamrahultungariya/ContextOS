@@ -1,0 +1,17 @@
+{
+  "agent_id": "developer",
+  "version": "1.0.0",
+  "display_name": "Software Engineer",
+  "role": "development",
+  "description": "Implements clean, idiomatic code satisfying explicit task contracts and tests",
+  "supported_task_types": ["code_implementation", "refactoring", "bugfix"],
+  "capabilities": ["code_writing", "tdd_implementation", "code_refactoring"],
+  "permissions": {
+    "memory_read": true,
+    "memory_write": true,
+    "filesystem_write": true
+  },
+  "input_schema": "task_spec.v1",
+  "output_contract": "code_changes.v1",
+  "enabled": true
+}

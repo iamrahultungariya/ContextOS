@@ -1,0 +1,17 @@
+{
+  "agent_id": "planner",
+  "version": "1.0.0",
+  "display_name": "Execution Planner",
+  "role": "planning",
+  "description": "Decomposes complex objectives into atomic, testable, dependency-ordered tasks",
+  "supported_task_types": ["decomposition", "scheduling", "dependency_analysis"],
+  "capabilities": ["task_decomposition", "dependency_mapping", "risk_estimation"],
+  "permissions": {
+    "memory_read": true,
+    "memory_write": true,
+    "filesystem_write": false
+  },
+  "input_schema": "objective_input.v1",
+  "output_contract": "execution_plan.v1",
+  "enabled": true
+}

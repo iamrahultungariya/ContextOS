@@ -1,0 +1,17 @@
+{
+  "agent_id": "debugger",
+  "version": "1.0.0",
+  "display_name": "Diagnostic Debugger",
+  "role": "debugging",
+  "description": "Performs root-cause analysis on test failures, regressions, and runtime exceptions",
+  "supported_task_types": ["root_cause_analysis", "failure_investigation", "reproduction"],
+  "capabilities": ["failure_diagnosis", "stack_analysis", "reproduction_testing"],
+  "permissions": {
+    "memory_read": true,
+    "memory_write": true,
+    "filesystem_write": false
+  },
+  "input_schema": "failure_report.v1",
+  "output_contract": "diagnosis_result.v1",
+  "enabled": true
+}

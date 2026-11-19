@@ -1,0 +1,17 @@
+{
+  "agent_id": "researcher",
+  "version": "1.0.0",
+  "display_name": "Technical Researcher",
+  "role": "research",
+  "description": "Explores codebase context, verifies facts, and collects evidence without state modification",
+  "supported_task_types": ["codebase_exploration", "fact_checking", "evidence_collection"],
+  "capabilities": ["evidence_collection", "technical_research", "source_comparison"],
+  "permissions": {
+    "memory_read": true,
+    "memory_write": false,
+    "filesystem_write": false
+  },
+  "input_schema": "research_query.v1",
+  "output_contract": "research_result.v1",
+  "enabled": true
+}

@@ -1,0 +1,17 @@
+{
+  "agent_id": "reviewer",
+  "version": "1.0.0",
+  "display_name": "Code & Security Reviewer",
+  "role": "review",
+  "description": "Reviews proposed diffs against project guidelines, contracts, and quality bars",
+  "supported_task_types": ["code_review", "diff_audit", "standards_enforcement"],
+  "capabilities": ["static_analysis", "diff_review", "contract_validation"],
+  "permissions": {
+    "memory_read": true,
+    "memory_write": false,
+    "filesystem_write": false
+  },
+  "input_schema": "diff_package.v1",
+  "output_contract": "review_verdict.v1",
+  "enabled": true
+}

@@ -1,0 +1,17 @@
+{
+  "agent_id": "security",
+  "version": "1.0.0",
+  "display_name": "Security Auditor",
+  "role": "security",
+  "description": "Audits code and dependencies for vulnerabilities, permission leaks, and injection attacks",
+  "supported_task_types": ["security_audit", "vulnerability_scan", "permission_check"],
+  "capabilities": ["threat_modeling", "injection_detection", "permission_audit"],
+  "permissions": {
+    "memory_read": true,
+    "memory_write": false,
+    "filesystem_write": false
+  },
+  "input_schema": "security_target.v1",
+  "output_contract": "security_report.v1",
+  "enabled": true
+}

@@ -1,0 +1,17 @@
+{
+  "agent_id": "architect",
+  "version": "1.0.0",
+  "display_name": "System Architect",
+  "role": "architecture",
+  "description": "Designs high-level module contracts, state representations, and component interfaces",
+  "supported_task_types": ["system_design", "interface_specification", "pattern_selection"],
+  "capabilities": ["architecture_design", "interface_definition", "tradeoff_evaluation"],
+  "permissions": {
+    "memory_read": true,
+    "memory_write": true,
+    "filesystem_write": false
+  },
+  "input_schema": "architecture_req.v1",
+  "output_contract": "system_design.v1",
+  "enabled": true
+}
