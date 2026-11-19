@@ -23,6 +23,10 @@ from contextos.storage.db import DatabaseManager
 from contextos.storage.migrations import MigrationRunner
 from contextos.mcp.tools import ContextOSToolHandlers
 from contextos.orchestrator.orchestrator import CentralOrchestrator
+from contextos.orchestrator.subagent_controller import ExplicitSubagentController
+from contextos.execution.durable_checkpoint import DurableCheckpointManager
+from contextos.execution.recovery_controller import RecoveryController
+from contextos.security.permissions import PermissionEngine
 from contextos.communication.store import ImmutableMessageStore
 from contextos.communication.protocol import CACPMessage
 from .models import CommandRequest, CommandResponse
@@ -45,7 +49,13 @@ class ContextOSCommandService:
         self.agent_registry = AgentRegistry()
         self.agent_registry.load_defaults()
 
-        self.orchestrator = CentralOrchestrator()
+        # Initialize execution, checkpoint, security, and recovery engines
+        self.checkpoint_manager = DurableCheckpointManager(storage_dir=self.root_dir / "checkpoints")
+        self.recovery_controller = RecoveryController(checkpoint_manager=self.checkpoint_manager)
+        self.permission_engine = PermissionEngine()
+        self.subagent_controller = ExplicitSubagentController(agent_registry=self.agent_registry)
+
+        self.orchestrator = CentralOrchestrator(checkpoint_manager=self.checkpoint_manager)
         self.message_store = ImmutableMessageStore(storage_dir=self.root_dir / "messages")
 
         self.audit_log: List[Dict[str, Any]] = []
@@ -306,15 +316,16 @@ class ContextOSCommandService:
         request = params.get("request", "Default execution task")
         mode = params.get("mode")
         task_id = params.get("task_id", f"task-{uuid.uuid4().hex[:6]}")
+        exec_id = params.get("execution_id", str(uuid.uuid4()))
 
-        orch_res = self.orchestrator.coordinate(request=request, mode=mode)
+        orch_res = self.orchestrator.coordinate(request=request, mode=mode, execution_id=exec_id)
 
         # Record verified execution outcome in immutable CACP message store
         cacp_msg = CACPMessage(
             sender="orchestrator",
             receiver="client",
             task_id=task_id,
-            execution_id=str(uuid.uuid4()),
+            execution_id=exec_id,
             message_type="task_result",
             payload={
                 "request": request,
@@ -344,6 +355,15 @@ class ContextOSCommandService:
 
     # 12. resume
     def _cmd_resume(self, params: Dict[str, Any]) -> CommandResponse:
+        execution_id = params.get("execution_id")
+        if execution_id and self.recovery_controller.detect_interruption(execution_id):
+            rec_state = self.recovery_controller.recover(execution_id)
+            return CommandResponse(
+                success=rec_state.get("success", True),
+                command="resume",
+                data=rec_state
+            )
+
         project_id = params.get("project_id", "default-project")
         chat_id = params.get("chat_id", "default-chat")
         res = self.handlers.recover_latest(project_id, chat_id)
