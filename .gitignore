@@ -15,3 +15,7 @@ contextos/global/*.sqlite*
 contextos/projects/*
 !contextos/projects/.gitkeep
 
+
+.cursor/
+.contextos/
+
