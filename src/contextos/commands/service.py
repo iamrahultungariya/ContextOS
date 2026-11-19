@@ -69,6 +69,7 @@ class ContextOSCommandService:
         dispatch_table: Dict[str, Callable[[Dict[str, Any]], CommandResponse]] = {
             "version": self._cmd_version,
             "init": self._cmd_init,
+            "bootstrap": self._cmd_bootstrap,
             "status": self._cmd_status,
             "doctor": self._cmd_doctor,
             "help": self._cmd_help,
@@ -163,6 +164,18 @@ class ContextOSCommandService:
             success=res.get("success", True),
             command="init",
             data={"project_id": project_id, "name": name, "status": "initialized", "manifest_hash": manifest.manifest_hash}
+        )
+
+    # 2b. bootstrap
+    def _cmd_bootstrap(self, params: Dict[str, Any]) -> CommandResponse:
+        from contextos.bootstrap.engine import BootstrapEngine
+        project_id = params.get("project_id", "default-project")
+        engine = BootstrapEngine(root_dir=self.root_dir)
+        res = engine.run(project_id=project_id)
+        return CommandResponse(
+            success=res.get("success", True),
+            command="bootstrap",
+            data=res
         )
 
     # 3. status
@@ -313,10 +326,10 @@ class ContextOSCommandService:
 
     # 11. execute
     def _cmd_execute(self, params: Dict[str, Any]) -> CommandResponse:
-        request = params.get("request", "Default execution task")
+        request = params.get("request") or "Default execution task"
         mode = params.get("mode")
-        task_id = params.get("task_id", f"task-{uuid.uuid4().hex[:6]}")
-        exec_id = params.get("execution_id", str(uuid.uuid4()))
+        task_id = params.get("task_id") or f"task-{uuid.uuid4().hex[:6]}"
+        exec_id = params.get("execution_id") or str(uuid.uuid4())
 
         orch_res = self.orchestrator.coordinate(request=request, mode=mode, execution_id=exec_id)
 

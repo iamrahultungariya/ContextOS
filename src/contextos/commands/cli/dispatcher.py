@@ -56,16 +56,25 @@ class CLICommandDispatcher:
         search_p.add_argument("--query", required=True, help="Search query string")
         search_p.add_argument("--top-k", type=int, default=5, help="Number of results")
 
+        # bootstrap
+        boot_p = subparsers.add_parser("bootstrap", help="Run zero-friction bootstrap and editor configuration")
+        boot_p.add_argument("--project-id", default="default-project", help="Project identifier")
+
         # plan
         plan_p = subparsers.add_parser("plan", help="Generate or inspect execution plan")
-        plan_p.add_argument("--mode", default="deep", choices=["quick", "deep", "long"], help="Execution mode")
+        plan_p.add_argument("--request", default="Default objective", help="Execution goal or request")
+        plan_p.add_argument("--mode", default=None, choices=["quick", "deep", "long"], help="Execution mode")
 
         # execute
         exec_p = subparsers.add_parser("execute", help="Execute planned stages natively")
+        exec_p.add_argument("--request", default="Default execution task", help="Execution goal or request")
+        exec_p.add_argument("--mode", default=None, choices=["quick", "deep", "long"], help="Execution mode")
         exec_p.add_argument("--task-id", default=None, help="Task identifier")
+        exec_p.add_argument("--subagents", action="store_true", help="Explicitly authorize specialist subagent execution")
 
         # resume
         res_p = subparsers.add_parser("resume", aliases=["recover"], help="Resume execution from latest checkpoint")
+        res_p.add_argument("--execution-id", "--id", dest="execution_id", default=None, help="Execution ID")
         res_p.add_argument("--project", "--project-id", dest="project_id", default="default-project", help="Project ID")
         res_p.add_argument("--chat", "--chat-id", dest="chat_id", default="default-chat", help="Chat ID")
 

@@ -11,6 +11,8 @@ build/
 contextos/indexes/model-cache/
 contextos/backups/
 contextos/logs/
+contextos/checkpoints/
+contextos/messages/
 contextos/global/*.sqlite*
 contextos/projects/*
 !contextos/projects/.gitkeep
