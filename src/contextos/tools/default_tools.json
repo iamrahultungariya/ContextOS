@@ -1,0 +1,77 @@
+{
+  "registry_version": "1.0",
+  "tools": [
+    {
+      "tool_id": "memory.search",
+      "name": "Memory Search",
+      "description": "Execute hybrid vector and lexical search across project memory",
+      "category": "retrieval",
+      "input_schema": "memory_search_input.v1",
+      "output_schema": "memory_search_output.v1",
+      "side_effect": "read_only",
+      "timeout_ms": 5000,
+      "idempotent": true,
+      "permissions": {"memory_read": true}
+    },
+    {
+      "tool_id": "memory.record_fact",
+      "name": "Record Project Fact",
+      "description": "Persist an established factual statement with category and lineage",
+      "category": "memory",
+      "input_schema": "record_fact_input.v1",
+      "output_schema": "record_fact_output.v1",
+      "side_effect": "idempotent_write",
+      "timeout_ms": 5000,
+      "idempotent": true,
+      "permissions": {"memory_write": true}
+    },
+    {
+      "tool_id": "memory.record_decision",
+      "name": "Record Architectural Decision",
+      "description": "Persist an architectural decision with rationale and conversation scope",
+      "category": "memory",
+      "input_schema": "record_decision_input.v1",
+      "output_schema": "record_decision_output.v1",
+      "side_effect": "idempotent_write",
+      "timeout_ms": 5000,
+      "idempotent": true,
+      "permissions": {"memory_write": true}
+    },
+    {
+      "tool_id": "execution.create_checkpoint",
+      "name": "Create Execution Checkpoint",
+      "description": "Save durable execution state checkpoint with completed and pending items",
+      "category": "recovery",
+      "input_schema": "checkpoint_input.v1",
+      "output_schema": "checkpoint_output.v1",
+      "side_effect": "idempotent_write",
+      "timeout_ms": 5000,
+      "idempotent": true,
+      "permissions": {"memory_write": true}
+    },
+    {
+      "tool_id": "execution.recover_checkpoint",
+      "name": "Recover Latest Checkpoint",
+      "description": "Recover verified execution state and pending stages from checkpoint",
+      "category": "recovery",
+      "input_schema": "recover_input.v1",
+      "output_schema": "recover_output.v1",
+      "side_effect": "read_only",
+      "timeout_ms": 5000,
+      "idempotent": true,
+      "permissions": {"memory_read": true}
+    },
+    {
+      "tool_id": "system.doctor",
+      "name": "System Health Diagnostics",
+      "description": "Run comprehensive diagnostic checks on storage, extensions, and models",
+      "category": "system",
+      "input_schema": "doctor_input.v1",
+      "output_schema": "doctor_output.v1",
+      "side_effect": "read_only",
+      "timeout_ms": 10000,
+      "idempotent": true,
+      "permissions": {}
+    }
+  ]
+}
