@@ -1,0 +1,71 @@
+{
+  "registry_version": "1.0",
+  "capabilities": [
+    {
+      "id": "memory.search",
+      "name": "Memory Search",
+      "description": "Hybrid vector & lexical search across project memory",
+      "enabled": true,
+      "interface": "internal",
+      "activation": "automatic",
+      "input_schema": "memory_search.v1",
+      "output_schema": "memory_results.v1",
+      "dependencies": ["sqlite-vec", "fastembed"]
+    },
+    {
+      "id": "memory.record",
+      "name": "Memory Recording",
+      "description": "Transactional persistence of facts, decisions, and messages",
+      "enabled": true,
+      "interface": "internal",
+      "activation": "automatic",
+      "input_schema": "memory_record.v1",
+      "output_schema": "memory_record_res.v1",
+      "dependencies": ["sqlite"]
+    },
+    {
+      "id": "execution.plan",
+      "name": "Execution Planner",
+      "description": "Structured task planning and stage decomposition",
+      "enabled": true,
+      "interface": "internal",
+      "activation": "automatic",
+      "input_schema": "execution_plan.v1",
+      "output_schema": "execution_plan_res.v1",
+      "dependencies": []
+    },
+    {
+      "id": "orchestration.native",
+      "name": "Native Execution Controller",
+      "description": "Default native single-agent sequential execution",
+      "enabled": true,
+      "interface": "internal",
+      "activation": "automatic",
+      "input_schema": "native_exec.v1",
+      "output_schema": "native_exec_res.v1",
+      "dependencies": []
+    },
+    {
+      "id": "orchestration.subagents",
+      "name": "Explicit Subagent Orchestration",
+      "description": "Multi-agent orchestration strictly gated by explicit /subagents command",
+      "enabled": false,
+      "interface": "internal",
+      "activation": "explicit_user_command",
+      "input_schema": "subagent_exec.v1",
+      "output_schema": "subagent_exec_res.v1",
+      "dependencies": []
+    },
+    {
+      "id": "recovery.checkpoint",
+      "name": "Persistent Checkpoint Recovery",
+      "description": "Durable execution checkpoint persistence and conflict-free recovery",
+      "enabled": true,
+      "interface": "internal",
+      "activation": "automatic",
+      "input_schema": "checkpoint.v1",
+      "output_schema": "checkpoint_res.v1",
+      "dependencies": ["sqlite"]
+    }
+  ]
+}
