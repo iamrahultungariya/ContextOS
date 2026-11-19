@@ -61,6 +61,11 @@ class AISlashCommandParser:
             )
 
         # Handle /ctx commands
+        if clean_text == "/ctx":
+            resp = self.service.execute(command="help", params={}, caller="ai")
+            resp.data["subagents_authorized"] = False
+            return resp
+
         match = re.match(r"^/ctx\s+([a-zA-Z0-9_\-]+)(.*)", clean_text)
         if not match:
             return CommandResponse(
