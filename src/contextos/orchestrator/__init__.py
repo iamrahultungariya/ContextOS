@@ -2,6 +2,10 @@
 
 from .models import TaskContract, TaskStatus, ExecutionAuthority
 from .task import TaskStateController, IllegalStateTransitionError
+from .dependency import DependencyManager, DependencyCycleError
+from .planner import ExecutionPlanner
+from .native_controller import NativeExecutionController
+from .orchestrator import CentralOrchestrator
 
 __all__ = [
     "TaskContract",
@@ -9,4 +13,9 @@ __all__ = [
     "ExecutionAuthority",
     "TaskStateController",
     "IllegalStateTransitionError",
+    "DependencyManager",
+    "DependencyCycleError",
+    "ExecutionPlanner",
+    "NativeExecutionController",
+    "CentralOrchestrator",
 ]
