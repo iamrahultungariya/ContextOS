@@ -18,6 +18,7 @@ class SourceType(str, Enum):
     ASSUMPTION = "assumption"
     EXTERNAL_REFERENCE = "external_reference"
     OUTDATED_INFORMATION = "outdated_information"
+    VERIFICATION_BRIDGE = "verification_bridge"
 
 class VerificationStatus(str, Enum):
     VERIFIED = "verified"

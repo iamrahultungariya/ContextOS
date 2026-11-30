@@ -172,10 +172,12 @@ class ContextOSCommandService:
         project_id = params.get("project_id", "default-project")
         engine = BootstrapEngine(root_dir=self.root_dir)
         res = engine.run(project_id=project_id)
+        is_success = res.success if hasattr(res, "success") else (res.get("success", True) if isinstance(res, dict) else True)
+        res_data = res.model_dump() if hasattr(res, "model_dump") else (res if isinstance(res, dict) else {"result": str(res)})
         return CommandResponse(
-            success=res.get("success", True),
+            success=is_success,
             command="bootstrap",
-            data=res
+            data=res_data
         )
 
     # 3. status
@@ -286,11 +288,18 @@ class ContextOSCommandService:
     # 8. memory
     def _cmd_memory(self, params: Dict[str, Any]) -> CommandResponse:
         project_id = params.get("project_id", "default-project")
-        facts = self.handlers.project_engine.get_active_facts(project_id)
+        facts = self.handlers.project_engine.list_facts(project_id)
+        decisions = self.handlers.project_engine.list_decisions(project_id)
         return CommandResponse(
             success=True,
             command="memory",
-            data={"project_id": project_id, "facts_count": len(facts)}
+            data={
+                "project_id": project_id,
+                "facts_count": len(facts),
+                "decisions_count": len(decisions),
+                "facts": [f.model_dump() if hasattr(f, "model_dump") else f for f in facts],
+                "decisions": [d.model_dump() if hasattr(d, "model_dump") else d for d in decisions]
+            }
         )
 
     # 9. search

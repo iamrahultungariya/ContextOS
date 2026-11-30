@@ -5,7 +5,7 @@ Implements models corresponding to SQLite schemas defined in Section 5.
 
 import hashlib
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 from pydantic import BaseModel, Field
 
 from contextos.models.enums import (
@@ -25,16 +25,16 @@ class Project(BaseModel):
     project_id: str
     project_name: str
     description: str = ""
-    created_at: float = Field(default_factory=time.time)
-    updated_at: float = Field(default_factory=time.time)
+    created_at: Union[float, str] = Field(default_factory=time.time)
+    updated_at: Union[float, str] = Field(default_factory=time.time)
     status: str = "active"
 
 class Chat(BaseModel):
     chat_id: str
     project_id: str
     title: str = "Untitled Chat"
-    created_at: float = Field(default_factory=time.time)
-    updated_at: float = Field(default_factory=time.time)
+    created_at: Union[float, str] = Field(default_factory=time.time)
+    updated_at: Union[float, str] = Field(default_factory=time.time)
     status: str = "active"
     summary_version: int = 1
 
@@ -46,7 +46,7 @@ class Message(BaseModel):
     content: str
     content_reference: Optional[str] = None
     content_hash: str = ""
-    timestamp: float = Field(default_factory=time.time)
+    timestamp: Union[float, str] = Field(default_factory=time.time)
     message_type: str = "text"  # text, tool_call, tool_output, checkpoint
 
     def model_post_init(self, __context: Any) -> None:
@@ -61,8 +61,8 @@ class ChatMemory(BaseModel):
     source_message_id: Optional[str] = None
     confidence: float = 1.0
     importance: float = 0.5
-    created_at: float = Field(default_factory=time.time)
-    updated_at: float = Field(default_factory=time.time)
+    created_at: Union[float, str] = Field(default_factory=time.time)
+    updated_at: Union[float, str] = Field(default_factory=time.time)
     status: str = "active"
 
 class ProjectFact(BaseModel):
@@ -76,8 +76,8 @@ class ProjectFact(BaseModel):
     confidence: float = 1.0
     verification_status: VerificationStatus = VerificationStatus.VERIFIED
     version: int = 1
-    created_at: float = Field(default_factory=time.time)
-    updated_at: float = Field(default_factory=time.time)
+    created_at: Union[float, str] = Field(default_factory=time.time)
+    updated_at: Union[float, str] = Field(default_factory=time.time)
     status: str = "active"
 
 class Decision(BaseModel):
@@ -89,7 +89,7 @@ class Decision(BaseModel):
     source_reference: Optional[str] = None
     status: str = "active"
     supersedes_decision_id: Optional[str] = None
-    timestamp: float = Field(default_factory=time.time)
+    timestamp: Union[float, str] = Field(default_factory=time.time)
 
 class TaskCheckpoint(BaseModel):
     checkpoint_id: str
@@ -102,7 +102,7 @@ class TaskCheckpoint(BaseModel):
     pending_items: List[str] = Field(default_factory=list)
     blockers: List[str] = Field(default_factory=list)
     next_action: str = ""
-    created_at: float = Field(default_factory=time.time)
+    created_at: Union[float, str] = Field(default_factory=time.time)
 
 class TaskState(BaseModel):
     task_id: str
@@ -113,8 +113,8 @@ class TaskState(BaseModel):
     status: TaskStatus = TaskStatus.READY
     priority: int = 1
     plan_reference: Optional[str] = None
-    created_at: float = Field(default_factory=time.time)
-    updated_at: float = Field(default_factory=time.time)
+    created_at: Union[float, str] = Field(default_factory=time.time)
+    updated_at: Union[float, str] = Field(default_factory=time.time)
 
 class Artifact(BaseModel):
     artifact_id: str
@@ -125,7 +125,7 @@ class Artifact(BaseModel):
     artifact_type: str = "document"
     content_hash: str = ""
     version: int = 1
-    created_at: float = Field(default_factory=time.time)
+    created_at: Union[float, str] = Field(default_factory=time.time)
 
 class MemoryRelation(BaseModel):
     relation_id: str
@@ -146,8 +146,8 @@ class FileIndexRecord(BaseModel):
     project_id: str
     file_path: str
     content_hash: str
-    last_modified: float
-    indexed_at: float = Field(default_factory=time.time)
+    last_modified: Union[float, str]
+    indexed_at: Union[float, str] = Field(default_factory=time.time)
 
 # Global entities
 class GlobalPreference(BaseModel):
@@ -155,7 +155,7 @@ class GlobalPreference(BaseModel):
     key: str
     value: str
     description: str = ""
-    updated_at: float = Field(default_factory=time.time)
+    updated_at: Union[float, str] = Field(default_factory=time.time)
 
 class GlobalKnowledge(BaseModel):
     knowledge_id: str
@@ -163,5 +163,5 @@ class GlobalKnowledge(BaseModel):
     title: str
     content: str
     source: str = "user"
-    created_at: float = Field(default_factory=time.time)
-    updated_at: float = Field(default_factory=time.time)
+    created_at: Union[float, str] = Field(default_factory=time.time)
+    updated_at: Union[float, str] = Field(default_factory=time.time)
