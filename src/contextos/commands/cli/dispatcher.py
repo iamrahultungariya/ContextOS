@@ -78,6 +78,28 @@ class CLICommandDispatcher:
         res_p.add_argument("--project", "--project-id", dest="project_id", default="default-project", help="Project ID")
         res_p.add_argument("--chat", "--chat-id", dest="chat_id", default="default-chat", help="Chat ID")
 
+        # daemon
+        daemon_p = subparsers.add_parser("daemon", help="Manage fastembed persistent background daemon")
+        daemon_p.add_argument("action", nargs="?", default="status", choices=["start", "stop", "status", "run"], help="Daemon action")
+        daemon_p.add_argument("--port", type=int, default=58421, help="Daemon port")
+
+        # load-context
+        ctx_p = subparsers.add_parser("load-context", help="Load project context block for new chats")
+        ctx_p.add_argument("--project", "--project-id", dest="project_id", default=None, help="Project ID")
+
+        # budget
+        bud_p = subparsers.add_parser("budget", help="Inspect real-time token budget consumption")
+        bud_p.add_argument("--project", "--project-id", dest="project_id", default=None, help="Project ID")
+        bud_p.add_argument("--max-tokens", type=int, default=200000, help="Model context window limit")
+
+        # checkpoint
+        cp_p = subparsers.add_parser("checkpoint", aliases=["create-checkpoint"], help="Create durable checkpoint")
+        cp_p.add_argument("--execution-id", "--id", dest="execution_id", default=None, help="Execution ID")
+        cp_p.add_argument("--task-id", default="task-manual", help="Task ID")
+        cp_p.add_argument("--stage", "--stages", dest="stages", default="", help="Comma-separated stage names")
+        cp_p.add_argument("--next-action", default="continue", help="Next planned action or stage")
+        cp_p.add_argument("--batch", action="store_true", help="Batch multiple stages into atomic checkpoint")
+
         # audit
         subparsers.add_parser("audit", help="Inspect structured execution audit logs")
 
@@ -107,7 +129,12 @@ class CLICommandDispatcher:
             mcp_main()
             return 0
 
-        cmd_name = "init" if args.command == "init-project" else ("resume" if args.command == "recover" else args.command)
+        cmd_name = (
+            "init" if args.command == "init-project"
+            else ("resume" if args.command == "recover"
+            else ("checkpoint" if args.command == "create-checkpoint"
+            else args.command))
+        )
         params = vars(args)
         params.pop("command", None)
 

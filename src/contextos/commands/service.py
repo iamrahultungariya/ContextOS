@@ -83,6 +83,11 @@ class ContextOSCommandService:
             "audit": self._cmd_audit,
             "config": self._cmd_config,
             "migrate": self._cmd_migrate,
+            "daemon": self._cmd_daemon,
+            "load-context": self._cmd_load_context,
+            "budget": self._cmd_budget,
+            "checkpoint": self._cmd_checkpoint,
+            "create-checkpoint": self._cmd_checkpoint,
         }
 
         handler = dispatch_table.get(command)
@@ -252,15 +257,17 @@ class ContextOSCommandService:
             command="help",
             data={
                 "cli_commands": [
-                    "contextos init", "contextos status", "contextos doctor", "contextos help",
+                    "contextos init", "contextos bootstrap", "contextos status", "contextos doctor", "contextos help",
                     "contextos tools", "contextos agents", "contextos memory", "contextos search",
-                    "contextos plan", "contextos execute", "contextos resume", "contextos audit",
-                    "contextos config", "contextos migrate", "contextos version"
+                    "contextos plan", "contextos execute", "contextos resume", "contextos checkpoint",
+                    "contextos load-context", "contextos budget", "contextos daemon",
+                    "contextos audit", "contextos config", "contextos migrate", "contextos version"
                 ],
                 "ai_slash_commands": [
-                    "/ctx init", "/ctx status", "/ctx doctor", "/ctx help", "/ctx tools",
+                    "/ctx init", "/ctx bootstrap", "/ctx status", "/ctx doctor", "/ctx help", "/ctx tools",
                     "/ctx agents", "/ctx memory", "/ctx search", "/ctx plan", "/ctx execute",
-                    "/ctx resume", "/ctx audit", "/ctx config", "/ctx migrate", "/ctx version",
+                    "/ctx resume", "/ctx checkpoint", "/ctx load-context", "/ctx budget", "/ctx daemon",
+                    "/ctx audit", "/ctx config", "/ctx migrate", "/ctx version",
                     "/subagents"
                 ],
                 "subagent_policy": "subagents_enabled = false by default; requires explicit /subagents per task"
@@ -419,4 +426,238 @@ class ContextOSCommandService:
             success=True,
             command="migrate",
             data={"status": "migrated", "version": 1}
+        )
+
+    # 16. daemon
+    def _cmd_daemon(self, params: Dict[str, Any]) -> CommandResponse:
+        from contextos.daemon import EmbeddingDaemon, EmbeddingDaemonClient
+        action = params.get("action") or params.get("subcommand") or "status"
+        port = int(params.get("port") or 58421)
+        client = EmbeddingDaemonClient(port=port)
+
+        if action == "start":
+            daemon = EmbeddingDaemon(port=port)
+            res = daemon.start_background()
+            return CommandResponse(
+                success=res.get("success", False),
+                command="daemon",
+                data=res,
+                error=res.get("error")
+            )
+        elif action == "stop":
+            stopped = client.stop()
+            return CommandResponse(
+                success=True,
+                command="daemon",
+                data={"stopped": stopped, "port": port}
+            )
+        elif action == "status":
+            status = client.status()
+            running = status is not None
+            return CommandResponse(
+                success=True,
+                command="daemon",
+                data={"running": running, "port": port, "details": status or {}}
+            )
+        else:
+            return CommandResponse(
+                success=False,
+                command="daemon",
+                error=f"Unknown daemon action: '{action}'. Use start, stop, or status."
+            )
+
+    # 17. load-context
+    def _cmd_load_context(self, params: Dict[str, Any]) -> CommandResponse:
+        manifest = self.manifest_manager.load_manifest()
+        project_id = params.get("project_id") or (manifest.project_id if manifest else "default-project")
+
+        # Load facts and decisions safely
+        try:
+            facts = self.handlers.project_engine.list_facts(project_id)
+        except Exception:
+            facts = []
+
+        try:
+            decisions = self.handlers.project_engine.list_decisions(project_id)
+        except Exception:
+            decisions = []
+
+        # Check for latest checkpoint
+        last_checkpoint = None
+        cp_dir = self.root_dir / "checkpoints"
+        if cp_dir.exists():
+            cp_files = sorted(cp_dir.glob("*.json"), key=lambda f: f.stat().st_mtime, reverse=True)
+            if cp_files:
+                last_checkpoint = self.checkpoint_manager.load_checkpoint(cp_files[0].stem)
+
+        # Build clean, high-density context block
+        lines = [
+            "## ContextOS 2.0 Context Block",
+            f"- **Project:** {project_id} | **Architecture:** Native-First Hybrid Orchestration",
+            "- **Subagent Invariant:** `subagents_enabled = false` (strict native execution; subagents require explicit user /subagents command)",
+            f"- **Active Architectural Decisions ({len(decisions)}):**"
+        ]
+        if decisions:
+            for d in decisions[:10]:
+                rat = f" ({d.rationale})" if d.rationale else ""
+                lines.append(f"  - [{d.decision_id}] {d.decision}{rat}")
+        else:
+            lines.append("  - (None recorded yet)")
+
+        lines.append(f"- **Active Verified Facts ({len(facts)}):**")
+        if facts:
+            for f in facts[:10]:
+                fact_text = f.content if hasattr(f, "content") else getattr(f, "fact_statement", str(f))
+                category = f.category if hasattr(f, "category") else "general"
+                lines.append(f"  - [{category}] {fact_text}")
+        else:
+            lines.append("  - (None recorded yet)")
+
+        lines.append("- **Execution & Checkpoint State:**")
+        if last_checkpoint:
+            completed_str = ", ".join(last_checkpoint.completed_stages) or "none"
+            pending_str = ", ".join(last_checkpoint.pending_stages) or "none"
+            lines.append(f"  - Checkpoint ID: `{last_checkpoint.checkpoint_id}` (Task: `{last_checkpoint.task_id}`)")
+            lines.append(f"  - Completed Stages: {completed_str}")
+            lines.append(f"  - Pending Stages: {pending_str}")
+            lines.append(f"  - Resume Stage: `{last_checkpoint.next_action}`")
+        else:
+            lines.append("  - Status: Clean state / Ready to plan and execute next phase.")
+
+        context_block = "\n".join(lines)
+        from contextos.context.budget import ContextBudget
+        budget = ContextBudget()
+        est_tokens = budget.estimate_tokens(context_block)
+
+        return CommandResponse(
+            success=True,
+            command="load-context",
+            data={
+                "project_id": project_id,
+                "context_block": context_block,
+                "decisions_count": len(decisions),
+                "facts_count": len(facts),
+                "last_checkpoint": last_checkpoint.model_dump() if last_checkpoint else None,
+                "estimated_tokens": est_tokens
+            }
+        )
+
+    # 18. budget
+    def _cmd_budget(self, params: Dict[str, Any]) -> CommandResponse:
+        manifest = self.manifest_manager.load_manifest()
+        project_id = params.get("project_id") or (manifest.project_id if manifest else "default-project")
+        max_tokens = int(params.get("max_tokens") or 200000)
+
+        from contextos.context.budget import ContextBudget
+        from contextos.context.governor import ContextBudgetGovernor
+        governor = ContextBudgetGovernor(default_max_tokens=max_tokens)
+        budget = ContextBudget(max_tokens=max_tokens)
+
+        # Estimate tokens across project compartments safely
+        try:
+            facts = self.handlers.project_engine.list_facts(project_id)
+        except Exception:
+            facts = []
+
+        try:
+            decisions = self.handlers.project_engine.list_decisions(project_id)
+        except Exception:
+            decisions = []
+        facts_text = " ".join([(f.content if hasattr(f, "content") else getattr(f, "fact_statement", str(f))) for f in facts])
+        decisions_text = " ".join([d.decision + " " + d.rationale for d in decisions])
+
+        facts_tokens = budget.estimate_tokens(facts_text)
+        decisions_tokens = budget.estimate_tokens(decisions_text)
+
+        # Estimate archive tokens
+        archive_tokens = 0
+        proj_dir = self.root_dir / "projects" / project_id / "archive"
+        if proj_dir.exists():
+            for jsonl_file in proj_dir.glob("*.jsonl"):
+                try:
+                    archive_tokens += budget.estimate_tokens(jsonl_file.read_text(encoding="utf-8"))
+                except Exception:
+                    pass
+
+        # Estimate checkpoint tokens
+        cp_tokens = 0
+        cp_dir = self.root_dir / "checkpoints"
+        if cp_dir.exists():
+            for cp_f in cp_dir.glob("*.json"):
+                try:
+                    cp_tokens += budget.estimate_tokens(cp_f.read_text(encoding="utf-8"))
+                except Exception:
+                    pass
+
+        total_used = facts_tokens + decisions_tokens + archive_tokens + cp_tokens
+        status = governor.assess(current_tokens=total_used, max_tokens=max_tokens)
+
+        report = (
+            f"Context Budget Report ({datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')})\n"
+            f"─────────────────────────────────────────\n"
+            f"Model Window:        {max_tokens:,} tokens\n"
+            f"Estimated Used:      {total_used:,} tokens ({100.0 - status.remaining_percent:.1f}%)\n"
+            f"  ├── Project Facts: {facts_tokens:,} tokens\n"
+            f"  ├── Decisions:     {decisions_tokens:,} tokens\n"
+            f"  ├── Archives/Logs: {archive_tokens:,} tokens\n"
+            f"  └── Checkpoints:   {cp_tokens:,} tokens\n"
+            f"Alert Threshold:     {int(max_tokens * 0.85):,} tokens (85%)\n"
+            f"Band:                {status.band.value}\n"
+            f"Status:              {'HIGH_PRESSURE' if status.band.value == 'EMERGENCY' else ('WARNING' if status.band.value == 'CONSERVE' else 'SAFE')}\n"
+            f"Recommendation:      {status.recommended_action}\n"
+        )
+
+        return CommandResponse(
+            success=True,
+            command="budget",
+            data={
+                "project_id": project_id,
+                "max_tokens": max_tokens,
+                "used_tokens": total_used,
+                "remaining_tokens": status.remaining_tokens,
+                "remaining_percent": round(status.remaining_percent, 1),
+                "band": status.band.value,
+                "status": "SAFE" if status.remaining_percent >= 60 else "WARNING",
+                "recommended_action": status.recommended_action,
+                "report": report
+            }
+        )
+
+    # 19. checkpoint
+    def _cmd_checkpoint(self, params: Dict[str, Any]) -> CommandResponse:
+        exec_id = params.get("execution_id") or str(uuid.uuid4())
+        task_id = params.get("task_id") or "task-manual"
+        stages_raw = params.get("stages") or params.get("stage") or ""
+        stages = [s.strip() for s in stages_raw.split(",") if s.strip()] if isinstance(stages_raw, str) else list(stages_raw)
+        next_action = params.get("next_action") or "continue"
+        is_batch = bool(params.get("batch", False))
+
+        if is_batch or len(stages) > 1:
+            batch = self.checkpoint_manager.begin_batch(execution_id=exec_id, task_id=task_id)
+            for stage in stages:
+                batch.mark_stage_complete(stage)
+            batch.next_action = next_action
+            cp = self.checkpoint_manager.flush_batch(batch)
+        else:
+            from contextos.execution.durable_checkpoint import DurableCheckpoint
+            cp_id = f"cp-{exec_id[:8]}-{task_id}"
+            cp = DurableCheckpoint(
+                checkpoint_id=cp_id,
+                execution_id=exec_id,
+                task_id=task_id,
+                completed_stages=stages,
+                next_action=next_action
+            )
+            self.checkpoint_manager.save_checkpoint(cp)
+
+        return CommandResponse(
+            success=True,
+            command="checkpoint",
+            data={
+                "checkpoint_id": cp.checkpoint_id,
+                "execution_id": cp.execution_id,
+                "completed_stages": cp.completed_stages,
+                "next_action": cp.next_action,
+                "integrity_hash": cp.integrity_hash
+            }
         )

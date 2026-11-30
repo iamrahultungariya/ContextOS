@@ -62,6 +62,36 @@ class NativeExecutionController:
                 "error": str(e)
             }
 
+    def execute_read_only_tasks_parallel(
+        self,
+        tasks: list[TaskContract],
+        action_fns: Optional[Dict[str, Callable[[Dict[str, Any]], Dict[str, Any]]]] = None,
+        max_workers: int = 4,
+    ) -> list[Dict[str, Any]]:
+        """
+        Executes purely read-only verification tasks concurrently via a thread pool.
+        STRICT GUARANTEE: Does NOT spawn any subagents or external models.
+        Maintains single-agent native execution authority with local process/thread concurrency.
+        """
+        from concurrent.futures import ThreadPoolExecutor
+
+        # Ensure all tasks are marked as read-only / verification
+        for t in tasks:
+            is_read_only = t.inputs.get("read_only", True)
+            if not is_read_only:
+                raise ValueError(
+                    f"Task '{t.task_id}' is not read-only; parallel execution rejected to prevent write race conditions."
+                )
+
+        action_fns = action_fns or {}
+
+        def _run_single(task: TaskContract):
+            fn = action_fns.get(task.task_id)
+            return self.execute_task(task, action_fn=fn)
+
+        with ThreadPoolExecutor(max_workers=min(max(len(tasks), 1), max_workers)) as executor:
+            return list(executor.map(_run_single, tasks))
+
     def _validate_rules(self, rules: list, output: Dict[str, Any]) -> bool:
         if not rules:
             return True

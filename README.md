@@ -33,6 +33,10 @@ ContextOS 2.0 guarantees 100% syntactic and semantic equivalence between termina
 | **Search** | `contextos search --query "..."` | `/ctx search "..."` | Hybrid RRF lexical (FTS5 BM25) + dense vector search. |
 | **Tools** | `contextos tools` | `/ctx tools` | List registered tools and circuit breaker states. |
 | **Agents** | `contextos agents` | `/ctx agents` | List 9 machine-readable specialist agent manifests. |
+| **Daemon** | `contextos daemon [start\|stop\|status]` | `/ctx daemon` | Keep ONNX fastembed model warm in memory to eliminate cold-start latency. |
+| **Load-Context** | `contextos load-context` | `/ctx load-context` | Auto-load project decisions, facts, and checkpoint resume state for new chats. |
+| **Budget** | `contextos budget` | `/ctx budget` | Monitor real-time token budget consumption and context window thresholds. |
+| **Checkpoint** | `contextos checkpoint [--batch]` | `/ctx checkpoint` | Create atomic cryptographic durable checkpoints for staged milestones. |
 
 ---
 
