@@ -20,11 +20,11 @@ class ClaudeCodeAdapter(BaseAIAdapter):
 
     def install(self, backup: bool = True) -> Dict[str, Any]:
         return {
-            "success": True,
+            "success": False,
             "adapter": self.name,
             "instruction": f"Run: claude mcp add contextos {sys.executable} -m contextos.mcp.server",
-            "status": "ready"
+            "status": "manual_setup_required"
         }
 
     def verify(self) -> Dict[str, Any]:
-        return {"configured": True, "detected": self.is_detected()}
+        return {"configured": False, "detected": self.is_detected()}

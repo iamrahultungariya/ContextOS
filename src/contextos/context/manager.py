@@ -53,7 +53,7 @@ class ContextManager:
         }
 
         # Stage 1: Current conversation
-        messages = self.chat_engine.get_messages(project_id, chat_id)
+        messages = self.chat_engine.get_messages(project_id, chat_id, limit=100, latest=True)
         context["messages"] = [m.model_dump() for m in messages]
 
         # Stage 2: Chat summary and active state
@@ -79,9 +79,9 @@ class ContextManager:
 
         # Stage 3: Project overview and relevant project facts
         if stage >= 3:
-            facts = self.project_engine.list_facts(project_id)
+            facts = self.project_engine.list_facts(project_id, limit=100)
             context["project_facts"] = [f.model_dump() for f in facts]
-            decisions = self.project_engine.list_decisions(project_id)
+            decisions = self.project_engine.list_decisions(project_id, limit=50)
             context["project_decisions"] = [d.model_dump() for d in decisions]
 
         # Stage 4: Related chat retrieval via hybrid search

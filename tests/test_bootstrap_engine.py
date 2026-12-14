@@ -9,8 +9,8 @@ def test_zero_friction_bootstrap_idempotence(tmp_path: Path):
     # 1. Fresh bootstrap
     result1 = engine.run(project_id="test-bootstrap-proj", name="Bootstrap Test")
     assert result1.success is True
-    assert (tmp_path / "contextos" / "manifest.json").exists()
-    assert (tmp_path / "contextos" / "projects" / "test-bootstrap-proj" / "project.sqlite").exists()
+    assert (tmp_path / "manifest.json").exists()
+    assert (tmp_path / "projects" / "test-bootstrap-proj" / "project.sqlite").exists()
 
     # 2. Repeated bootstrap on existing workspace (Idempotent, non-destructive)
     result2 = engine.run(project_id="test-bootstrap-proj", name="Bootstrap Test")

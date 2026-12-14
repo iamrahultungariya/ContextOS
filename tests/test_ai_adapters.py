@@ -35,6 +35,10 @@ def test_adapter_manager_discovery_and_installation(tmp_path: Path):
     from contextos.integrations.manager import AdapterManager
 
     mgr = AdapterManager(workspace_dir=tmp_path)
+    # Limit adapters to temporary configurations; never touch user editors.
+    from contextos.integrations.cursor import CursorAdapter
+    (tmp_path / ".cursor").mkdir()
+    mgr.adapters = {"cursor": CursorAdapter(workspace_dir=tmp_path), "cli": mgr.adapters["cli"]}
     # Test installation when platforms not yet configured
     results = mgr.install_all(backup=True)
     assert isinstance(results, dict)

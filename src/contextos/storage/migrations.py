@@ -4,6 +4,8 @@ Applies versioned SQL migrations tracked by schema_version table.
 """
 
 import json
+from contextlib import nullcontext
+from contextos.storage.files import file_lock
 from pathlib import Path
 import sqlite3
 import time
@@ -18,18 +20,14 @@ class MigrationRunner:
         if migrations_dir:
             self.migrations_dir = Path(migrations_dir)
         else:
-            # Check relative to skill directory or default location
-            candidate = Path("skill/migrations")
-            if candidate.exists():
-                self.migrations_dir = candidate
-            else:
-                self.migrations_dir = Path(__file__).resolve().parent.parent.parent.parent / "skill" / "migrations"
+            packaged = Path(__file__).resolve().parents[1] / "data" / "skill" / "migrations"
+            self.migrations_dir = packaged if packaged.is_dir() else Path(__file__).resolve().parents[3] / "skill" / "migrations"
 
     def _load_manifest(self) -> List[Dict]:
         """Load migration manifest."""
         manifest_file = self.migrations_dir / "migration_manifest.json"
         if not manifest_file.exists():
-            return []
+            raise FileNotFoundError(f"Missing migration manifest: {manifest_file}")
         with open(manifest_file, "r", encoding="utf-8") as f:
             data = json.load(f)
             return data.get("migrations", [])
@@ -55,7 +53,12 @@ class MigrationRunner:
         return 0
 
     def apply_migrations(self, conn: sqlite3.Connection, db_scope: str = "project") -> int:
-        """Apply pending migrations to the connection."""
+        path = conn.execute("PRAGMA database_list").fetchone()[2]
+        with (file_lock(Path(path).with_suffix(".migration.lock")) if path else nullcontext()):
+            return self._apply_migrations(conn, db_scope)
+
+    def _apply_migrations(self, conn: sqlite3.Connection, db_scope: str = "project") -> int:
+        """Apply pending migrations to the connection under the database lock."""
         current_version = self._get_current_version(conn)
         migrations = self._load_manifest()
         applied_count = 0
@@ -70,13 +73,12 @@ class MigrationRunner:
                 with open(sql_file, "r", encoding="utf-8") as f:
                     sql_content = f.read()
 
-                # Execute migration script
-                conn.executescript(sql_content)
-                conn.execute(
-                    "INSERT INTO schema_version (version, applied_at) VALUES (?, ?);",
-                    (ver, time.time()),
-                )
-                conn.commit()
+                # DDL, backfill and schema version commit together.
+                try:
+                    conn.executescript("BEGIN IMMEDIATE;\n" + sql_content + f"\nINSERT INTO schema_version(version, applied_at) VALUES ({int(ver)}, {time.time()});\nCOMMIT;")
+                except Exception:
+                    conn.rollback()
+                    raise
                 applied_count += 1
 
         return applied_count

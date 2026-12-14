@@ -21,7 +21,10 @@ def test_benchmark_runner_execution(tmp_path):
     assert "retrieval_precision" in metrics
     assert "recovery_success_rate" in metrics
     assert "memory_corruption_rate" in metrics
-    assert metrics["memory_corruption_rate"] == 0.0
+    assert metrics["memory_corruption_rate"] is None
+    assert results["metrics"]["baseline"] is None
+    assert results["metrics"]["percentage_change"] is None
+    assert metrics["task_completion_rate"] == 100 * sum(t["status"] == "passed" for t in results["tasks"]) / len(results["tasks"])
 
 def test_benchmark_documentation_exists():
     eval_dir = Path("evaluations")

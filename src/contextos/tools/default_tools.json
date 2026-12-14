@@ -11,7 +11,9 @@
       "side_effect": "read_only",
       "timeout_ms": 5000,
       "idempotent": true,
-      "permissions": {"memory_read": true}
+      "permissions": {
+        "memory_read": true
+      }
     },
     {
       "tool_id": "memory.record_fact",
@@ -20,10 +22,12 @@
       "category": "memory",
       "input_schema": "record_fact_input.v1",
       "output_schema": "record_fact_output.v1",
-      "side_effect": "idempotent_write",
+      "side_effect": "non_idempotent_write",
       "timeout_ms": 5000,
-      "idempotent": true,
-      "permissions": {"memory_write": true}
+      "idempotent": false,
+      "permissions": {
+        "memory_write": true
+      }
     },
     {
       "tool_id": "memory.record_decision",
@@ -32,10 +36,12 @@
       "category": "memory",
       "input_schema": "record_decision_input.v1",
       "output_schema": "record_decision_output.v1",
-      "side_effect": "idempotent_write",
+      "side_effect": "non_idempotent_write",
       "timeout_ms": 5000,
-      "idempotent": true,
-      "permissions": {"memory_write": true}
+      "idempotent": false,
+      "permissions": {
+        "memory_write": true
+      }
     },
     {
       "tool_id": "execution.create_checkpoint",
@@ -47,7 +53,9 @@
       "side_effect": "idempotent_write",
       "timeout_ms": 5000,
       "idempotent": true,
-      "permissions": {"memory_write": true}
+      "permissions": {
+        "memory_write": true
+      }
     },
     {
       "tool_id": "execution.recover_checkpoint",
@@ -59,7 +67,9 @@
       "side_effect": "read_only",
       "timeout_ms": 5000,
       "idempotent": true,
-      "permissions": {"memory_read": true}
+      "permissions": {
+        "memory_read": true
+      }
     },
     {
       "tool_id": "system.doctor",

@@ -11,9 +11,12 @@ class FTS5Searcher:
 
     def __init__(self, db_manager: DatabaseManager):
         self.db_manager = db_manager
+        self._initialized = set()
 
     def initialize_tables(self, project_id: str) -> None:
         """Create FTS5 virtual tables in the project database."""
+        if project_id in self._initialized:
+            return
         with self.db_manager.get_project_connection(project_id) as conn:
             conn.execute(
                 """
@@ -46,6 +49,7 @@ class FTS5Searcher:
                 """
             )
             conn.commit()
+        self._initialized.add(project_id)
 
     def index_fact(
         self, project_id: str, fact_id: str, category: str, content: str
@@ -134,7 +138,7 @@ class FTS5Searcher:
                         "bm25_score": abs(float(r["rank_score"])),
                     })
             except Exception:
-                pass
+                raise
 
             # 2. Search decisions
             try:
@@ -157,7 +161,10 @@ class FTS5Searcher:
                         "bm25_score": abs(float(r["rank_score"])),
                     })
             except Exception:
-                pass
+                raise
+
+            message_rows = conn.execute("SELECT message_id, content, bm25(fts_messages) AS rank_score FROM fts_messages WHERE fts_messages MATCH ? ORDER BY rank_score LIMIT ?", (fts_query, top_k)).fetchall()
+            results.extend({"id": row["message_id"], "type": "message", "category": "message", "content": row["content"], "bm25_score": abs(float(row["rank_score"]))} for row in message_rows)
 
         # Sort combined by bm25 score
         results.sort(key=lambda x: x.get("bm25_score", 0.0), reverse=True)

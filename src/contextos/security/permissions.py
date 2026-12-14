@@ -26,7 +26,7 @@ class PermissionEngine:
         
         Fails closed: Any permission not explicitly set to True evaluates to False.
         """
-        return bool(agent.permissions.get(required_permission, False))
+        return agent.permissions.get(required_permission, False) is True
 
     def enforce_permission(self, agent: AgentManifest, required_permission: str) -> None:
         """Enforce that an agent holds a specific permission, raising PermissionDeniedError if not."""
@@ -63,3 +63,16 @@ class PermissionEngine:
             raise PermissionDeniedError(
                 f"Agent '{agent.agent_id}' lacks permission 'subagents_dispatch'"
             )
+
+
+def requires(permission):
+    """Enforce host-granted permissions at the MCP handler boundary."""
+    from functools import wraps
+    def decorate(function):
+        @wraps(function)
+        def guarded(self, *args, **kwargs):
+            if self.permissions.get(permission) is not True:
+                raise PermissionDeniedError(f"Host has not granted {permission}")
+            return function(self, *args, **kwargs)
+        return guarded
+    return decorate

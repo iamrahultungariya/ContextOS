@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
+from contextos.storage.files import validate_id
 from contextos.manifest import ManifestManager, InstallationManifest, AdapterRecord
 from contextos.storage.db import DatabaseManager
 from contextos.storage.migrations import MigrationRunner
@@ -49,7 +50,7 @@ class BootstrapEngine:
         self.workspace_dir = Path(workspace_dir) if workspace_dir else Path.cwd()
         if root_dir:
             base = Path(root_dir)
-            self.root_dir = base if base.name == "contextos" else base / "contextos"
+            self.root_dir = base
         else:
             self.root_dir = self.workspace_dir / "contextos"
 
@@ -58,11 +59,12 @@ class BootstrapEngine:
         self.capability_registry = CapabilityRegistry()
         self.tool_registry = ToolRegistry()
         self.agent_registry = AgentRegistry()
-        self.adapter_manager = AdapterManager(workspace_dir=self.workspace_dir)
+        self.adapter_manager = AdapterManager(workspace_dir=self.workspace_dir, storage_root=self.root_dir)
 
-    def run(self, project_id: str = "default-project", name: str = "Default Project", description: str = "") -> BootstrapResult:
+    def run(self, project_id: str = "default-project", name: str = "Default Project", description: str = "", install_integrations: bool = False) -> BootstrapResult:
         report: Dict[str, Any] = {}
         try:
+            validate_id(project_id)
             # 1. Detect OS and runtime
             report["os"] = f"{platform.system()} {platform.release()}"
             report["python"] = sys.version.split()[0]
@@ -111,8 +113,8 @@ class BootstrapEngine:
             report["agents_count"] = len(self.agent_registry.list_agents())
 
             # 10. Install AI integration adapters with automatic backup preservation
-            adapter_results = self.adapter_manager.install_all(backup=True)
-            installed_adapters = list(adapter_results.keys())
+            adapter_results = self.adapter_manager.install_all(backup=True) if install_integrations else {}
+            installed_adapters = [k for k, v in adapter_results.items() if v.get("success")]
             report["adapters"] = adapter_results
 
             # 11. Generate command definitions
@@ -133,7 +135,7 @@ class BootstrapEngine:
                 version="2.0.0",
                 adapters_installed=installed_adapters,
                 adapter_records=adapter_records,
-                checksums={"storage_schema": "v1"}
+                checksums={"storage_schema": "v2"}
             )
             integrity_check = self.manifest_manager.verify_integrity(manifest)
             report["manifest_integrity"] = integrity_check
@@ -141,7 +143,7 @@ class BootstrapEngine:
             manifest_path = self.manifest_manager.save_manifest(manifest)
 
             return BootstrapResult(
-                success=True,
+                success=all(v.get("success", False) for v in adapter_results.values()),
                 project_id=project_id,
                 manifest_path=str(manifest_path.resolve()),
                 existing_detected=existing_detected,

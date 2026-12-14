@@ -6,8 +6,8 @@ from contextos.commands.service import ContextOSCommandService
 from contextos.execution.durable_checkpoint import DurableCheckpoint
 
 
-def test_contextos2_end_to_end_subsystem_integration(tmp_path: Path):
-    svc = ContextOSCommandService(root_dir=tmp_path)
+def test_contextos2_end_to_end_subsystem_integration(tmp_path: Path, executor):
+    svc = ContextOSCommandService(root_dir=tmp_path, executor=executor)
 
     # 1. Status query
     status = svc.execute("status", {})
@@ -46,10 +46,10 @@ def test_contextos2_end_to_end_subsystem_integration(tmp_path: Path):
     assert "compile_assets" in resume_res.data["already_completed"]
 
 
-def test_contextos2_subagent_explicit_authorization_integration(tmp_path: Path):
+def test_contextos2_subagent_explicit_authorization_integration(tmp_path: Path, executor):
     from contextos.orchestrator.subagent_controller import SubagentAuthorizationError
 
-    svc = ContextOSCommandService(root_dir=tmp_path)
+    svc = ContextOSCommandService(root_dir=tmp_path, executor=executor)
 
     # Subagents must fail closed without authorization
     with pytest.raises(SubagentAuthorizationError, match="explicit /subagents command"):
@@ -58,11 +58,7 @@ def test_contextos2_subagent_explicit_authorization_integration(tmp_path: Path):
             subagents_authorized=False
         )
 
-    # With authorization, subagent controller dispatches work cleanly
-    sub_res = svc.subagent_controller.dispatch(
-        task=svc.orchestrator.planner.plan("Examine security logs", mode="deep")[0],
-        subagents_authorized=True,
-        specialist_id="reviewer"
-    )
-    assert sub_res["success"] is True
-    assert sub_res["specialist_id"] == "reviewer"
+    # Authorization does not invent an absent specialist runtime.
+    from contextos.orchestrator.subagent_controller import SubagentCapabilityError
+    with pytest.raises(SubagentCapabilityError):
+        svc.subagent_controller.dispatch(task=svc.orchestrator.planner.plan("Examine security logs")[0], subagents_authorized=True)

@@ -12,7 +12,6 @@ from typing import List, Optional
 
 from contextos.commands.service import ContextOSCommandService
 from contextos.commands.cli.dispatcher import CLICommandDispatcher
-from contextos.mcp.server import main as mcp_main
 from contextos.mcp.tools import ContextOSToolHandlers
 
 
@@ -108,11 +107,12 @@ def main(args: Optional[List[str]] = None) -> int:
         return 0
 
     if parsed.command in ("mcp", "mcp-server"):
+        from contextos.mcp.server import main as mcp_main
         mcp_main()
         return 0
 
     cmd = parsed.command
-    handlers = ContextOSToolHandlers()
+    handlers = ContextOSToolHandlers() if cmd in {"quickstart", "record-chat", "snapshot", "backup", "create-checkpoint"} else None
 
     if cmd == "quickstart":
         return run_quickstart(handlers)
@@ -122,12 +122,12 @@ def main(args: Optional[List[str]] = None) -> int:
         print(json.dumps(res, indent=2))
         return 0
 
-    if cmd == "create-checkpoint":
+    if cmd == "create-checkpoint" and parsed.chat_id:
         res = handlers.create_checkpoint(
-            project_id=parsed.project,
-            chat_id=parsed.chat,
+            project_id=parsed.project_id,
+            chat_id=parsed.chat_id,
             task_id=parsed.task_id,
-            stage_id=parsed.stage,
+            stage_id=parsed.stages,
             completed_items=[],
             pending_items=[],
             next_action=parsed.next_action,
@@ -147,7 +147,6 @@ def main(args: Optional[List[str]] = None) -> int:
 
     # Delegate to unified command service
     service = ContextOSCommandService()
-    dispatcher = CLICommandDispatcher(service=service)
     cmd_name = "init" if cmd in ("init", "init-project") else ("resume" if cmd in ("resume", "recover") else cmd)
     params = vars(parsed)
     params.pop("command", None)

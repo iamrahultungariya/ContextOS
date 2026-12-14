@@ -29,51 +29,19 @@ class VerificationEngine:
         Pass 3: Consistency (Consistent with architectural decisions?)
         Pass 4: Adversarial review (Edge cases / failure modes identified?)
         """
-        pass_results: Dict[str, bool] = {}
-        findings: List[str] = []
-
-        # Pass 1: Completeness
-        # Check that deliverable does not have unaddressed requirements
-        missing_reqs = []
-        for req in requirements:
-            # Check if key related to req exists in deliverable
-            req_words = [w.lower() for w in req.split() if len(w) > 3]
-            addressed = any(any(w in str(k).lower() or w in str(v).lower() for w in req_words) for k, v in deliverable.items())
-            if not addressed and not deliverable.get("test_results_pass"):
-                missing_reqs.append(req)
-
-        pass_1 = len(missing_reqs) == 0
-        pass_results["pass_1_completeness"] = pass_1
-        if not pass_1:
-            findings.append(f"Pass 1 Failed: Unaddressed requirements: {missing_reqs}")
-
-        # Pass 2: Accuracy
-        # Checks that test results pass and no unverified claims
-        tests_pass = deliverable.get("test_results_pass", True)
-        pass_2 = bool(tests_pass)
-        pass_results["pass_2_accuracy"] = pass_2
-        if not pass_2:
-            findings.append("Pass 2 Failed: Test results or execution accuracy checks failed.")
-
-        # Pass 3: Consistency
-        # Checks against architecture & decisions
-        pass_3 = deliverable.get("architecture_consistent", True)
-        pass_results["pass_3_consistency"] = pass_3
-        if not pass_3:
-            findings.append("Pass 3 Failed: Inconsistent with architectural decisions.")
-
-        # Pass 4: Adversarial Review
-        # Verify subagents were not used and no edge cases failed
-        no_subagents = deliverable.get("no_subagents", True)
-        pass_4 = bool(no_subagents)
-        pass_results["pass_4_adversarial"] = pass_4
-        if not pass_4:
-            findings.append("Pass 4 Failed: Adversarial check detected prohibited subagent usage or vulnerability.")
-
-        all_passed = all(pass_results.values())
+        # Evidence is supplied by a trusted host adapter. This validates evidence
+        # structure and coverage; it does not independently run tests or an AI review.
+        evidence = deliverable.get("requirement_evidence", {})
+        tests = deliverable.get("test_evidence", [])
+        reviews = deliverable.get("review_evidence", {})
+        pass_results = {
+            "pass_1_completeness": all(isinstance(evidence.get(req), str) and bool(evidence[req].strip()) for req in requirements),
+            "pass_2_accuracy": bool(tests) and all(isinstance(t, dict) and t.get("exit_code") == 0 and bool(t.get("command")) and bool(t.get("output")) for t in tests),
+            "pass_3_consistency": bool(reviews.get("consistency")) and all(d in reviews.get("decisions_checked", []) for d in (decisions or [])),
+            "pass_4_adversarial": bool(reviews.get("edge_cases")) and reviews.get("passed") is True,
+        }
         return VerificationReport(
-            is_verified=all_passed,
+            is_verified=all(pass_results.values()),
             pass_results=pass_results,
-            findings=findings,
-            timestamp=time.time(),
+            findings=[f"Missing or unsuccessful evidence: {key}" for key, value in pass_results.items() if not value],
         )

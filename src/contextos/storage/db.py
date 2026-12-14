@@ -11,6 +11,7 @@ import sqlite3
 import time
 from typing import Any, Callable, Generator, Optional, TypeVar, Union
 import sqlite_vec
+from contextos.storage.files import contained_path, validate_id
 
 from contextos.config import ContextOSConfig, load_config
 
@@ -50,12 +51,12 @@ class DatabaseManager:
 
     def __init__(self, root_dir: Optional[Union[str, Path]] = None, config: Optional[ContextOSConfig] = None):
         self.config = config or load_config()
-        self.root_dir = Path(root_dir) if root_dir else Path(self.config.storage.root_dir)
-        self.global_dir = self.root_dir / "global"
-        self.projects_dir = self.root_dir / "projects"
-        self.backups_dir = self.root_dir / "backups"
-        self.logs_dir = self.root_dir / "logs"
-        self.indexes_dir = self.root_dir / "indexes" / "model-cache"
+        self.root_dir = (Path(root_dir) if root_dir else Path(self.config.storage.root_dir)).resolve()
+        self.global_dir = contained_path(self.root_dir, "global")
+        self.projects_dir = contained_path(self.root_dir, "projects")
+        self.backups_dir = contained_path(self.root_dir, "backups")
+        self.logs_dir = contained_path(self.root_dir, "logs")
+        self.indexes_dir = contained_path(self.root_dir, "indexes", "model-cache")
 
         self._ensure_base_directories()
 
@@ -71,22 +72,22 @@ class DatabaseManager:
 
     def ensure_project_directories(self, project_id: str) -> Path:
         """Create dedicated directory structure for a project."""
-        proj_dir = self.projects_dir / project_id
-        (proj_dir / "archive").mkdir(parents=True, exist_ok=True)
-        (proj_dir / "snapshots").mkdir(parents=True, exist_ok=True)
-        (proj_dir / "checkpoints").mkdir(parents=True, exist_ok=True)
-        (proj_dir / "attachments").mkdir(parents=True, exist_ok=True)
-        (proj_dir / "exports").mkdir(parents=True, exist_ok=True)
+        proj_dir = contained_path(self.root_dir, "projects", validate_id(project_id))
+        contained_path(proj_dir, "archive").mkdir(parents=True, exist_ok=True)
+        contained_path(proj_dir, "snapshots").mkdir(parents=True, exist_ok=True)
+        contained_path(proj_dir, "checkpoints").mkdir(parents=True, exist_ok=True)
+        contained_path(proj_dir, "attachments").mkdir(parents=True, exist_ok=True)
+        contained_path(proj_dir, "exports").mkdir(parents=True, exist_ok=True)
         return proj_dir
 
     def get_global_db_path(self) -> Path:
         """Get absolute path to global.sqlite."""
-        return self.global_dir / "global.sqlite"
+        return contained_path(self.root_dir, "global", "global.sqlite")
 
     def get_project_db_path(self, project_id: str) -> Path:
         """Get absolute path to a project's project.sqlite."""
         proj_dir = self.ensure_project_directories(project_id)
-        return proj_dir / "project.sqlite"
+        return contained_path(self.root_dir, str(proj_dir / "project.sqlite"))
 
     def _configure_connection(self, conn: sqlite3.Connection) -> None:
         """Apply WAL mode, foreign keys, busy timeout, and load sqlite-vec."""

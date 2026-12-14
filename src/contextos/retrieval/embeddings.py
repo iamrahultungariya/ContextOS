@@ -4,6 +4,7 @@ Generates local ONNX embeddings with fastembed and local disk caching.
 Zero external cloud embedding API dependencies.
 """
 
+import os
 from pathlib import Path
 from typing import List, Optional
 import numpy as np
@@ -24,8 +25,9 @@ class LocalEmbeddingService:
     ):
         self.model_id = model_id
         self.dimensions = dimensions
-        self.cache_dir = cache_dir or "contextos/indexes/model-cache"
+        self.cache_dir = os.environ.get("CONTEXTOS_MODEL_CACHE") or cache_dir or "contextos/indexes/model-cache"
         self.daemon_client = EmbeddingDaemonClient(port=daemon_port)
+        self.daemon_client.expected_model = model_id
         self._model = None
 
     def _get_model(self):

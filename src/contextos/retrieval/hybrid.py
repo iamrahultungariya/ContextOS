@@ -3,6 +3,7 @@ ContextOS Hybrid Retrieval Engine
 Coordinates FTS5 lexical matching, sqlite-vec semantic search, and provenance-weighted RRF fusion.
 """
 
+import time
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
@@ -29,17 +30,18 @@ class HybridRetrievalEngine:
         self,
         db_manager: DatabaseManager,
         embedding_service: Optional[LocalEmbeddingService] = None,
-        fts_weight: float = 0.45,
-        vector_weight: float = 0.45,
-        recency_weight: float = 0.1,
+        fts_weight: Optional[float] = None,
+        vector_weight: Optional[float] = None,
+        recency_weight: Optional[float] = None,
     ):
         self.db_manager = db_manager
-        self.embedding_service = embedding_service or LocalEmbeddingService()
+        settings = db_manager.config.models
+        self.embedding_service = embedding_service or LocalEmbeddingService(model_id=settings.embedding_model, dimensions=settings.embedding_dimensions, cache_dir=str(db_manager.indexes_dir))
         self.fts = FTS5Searcher(db_manager)
-        self.vector = VectorSearcher(db_manager, self.embedding_service)
-        self.fts_weight = fts_weight
-        self.vector_weight = vector_weight
-        self.recency_weight = recency_weight
+        self.vector = VectorSearcher(db_manager, self.embedding_service, dimensions=self.embedding_service.dimensions)
+        self.fts_weight = settings.fts_weight if fts_weight is None else fts_weight
+        self.vector_weight = settings.vector_weight if vector_weight is None else vector_weight
+        self.recency_weight = settings.recency_weight if recency_weight is None else recency_weight
 
     def index_fact(self, project_id: str, fact: ProjectFact) -> None:
         """Index a fact in both lexical FTS5 and semantic sqlite-vec stores."""
@@ -69,8 +71,18 @@ class HybridRetrievalEngine:
         Execute hybrid search using Reciprocal Rank Fusion (RRF):
         RRF(d) = sum_m( w_m / (60 + rank_m(d)) ) * confidence
         """
+        if mode not in {"hybrid", "fts", "semantic", "structured"}:
+            raise ValueError("Unknown search mode")
+        if not 1 <= top_k <= 100:
+            raise ValueError("top_k must be between 1 and 100")
         fts_matches = []
         vec_matches = []
+
+        if mode == "structured":
+            with self.db_manager.get_project_connection(project_id) as conn:
+                for table, key, expression in [("project_facts", "fact_id", "content"), ("decisions", "decision_id", "decision || ' ' || rationale"), ("messages", "message_id", "content")]:
+                    rows = conn.execute(f"SELECT {key} AS id FROM {table} WHERE instr(lower({expression}), lower(?)) > 0 LIMIT ?", (query, top_k * 4)).fetchall()
+                    fts_matches.extend(dict(row) for row in rows)
 
         if mode in ("hybrid", "fts"):
             fts_matches = self.fts.search(project_id, query, top_k=top_k * 2)
@@ -84,13 +96,13 @@ class HybridRetrievalEngine:
         # 1. Score FTS matches
         for rank, item in enumerate(fts_matches):
             item_id = item["id"]
-            score = self.fts_weight / (60.0 + rank)
+            score = self.fts_weight / (60.0 + rank + 1)
             rrf_scores[item_id] = rrf_scores.get(item_id, 0.0) + score
 
         # 2. Score Vector matches
         for rank, item in enumerate(vec_matches):
             item_id = item["id"]
-            score = self.vector_weight / (60.0 + rank)
+            score = self.vector_weight / (60.0 + rank + 1)
             rrf_scores[item_id] = rrf_scores.get(item_id, 0.0) + score
 
         # Load entity details from database to construct complete SearchResults
@@ -104,7 +116,7 @@ class HybridRetrievalEngine:
             placeholders = ",".join(["?"] * len(all_ids))
             query_sql = f"""
                 SELECT fact_id as id, 'fact' as type, category, content,
-                       source_type, confidence, verification_status
+                       source_type, confidence, verification_status, updated_at
                 FROM project_facts
                 WHERE fact_id IN ({placeholders}) AND status = 'active'
             """
@@ -116,8 +128,9 @@ class HybridRetrievalEngine:
             rows = conn.execute(query_sql, params).fetchall()
             for r in rows:
                 base_score = rrf_scores.get(r["id"], 0.0)
-                conf = float(r["confidence"]) if r["confidence"] else 1.0
-                final_score = base_score * conf
+                conf = float(r["confidence"]) if r["confidence"] is not None else 1.0
+                age_days = max(0, time.time() - r["updated_at"]) / 86400
+                final_score = base_score * conf * (1 + self.recency_weight / (1 + age_days))
                 results.append(
                     SearchResult(
                         id=r["id"],
@@ -136,7 +149,7 @@ class HybridRetrievalEngine:
                 f"""
                 SELECT decision_id as id, 'decision' as type, 'decision' as category,
                        decision || ' — ' || rationale as content,
-                       'verified_fact' as source_type, 1.0 as confidence, 'verified' as verification_status
+                       'user_instruction' as source_type, 1.0 as confidence, 'unverified' as verification_status
                 FROM decisions
                 WHERE decision_id IN ({placeholders}) AND status = 'active';
                 """,
@@ -156,6 +169,12 @@ class HybridRetrievalEngine:
                         verification_status=r["verification_status"],
                     )
                 )
+
+            rows = conn.execute(f"SELECT message_id, content FROM messages WHERE message_id IN ({placeholders})", all_ids).fetchall()
+            for row in rows:
+                results.append(SearchResult(id=row["message_id"], type="message", category="message", content=row["content"], score=rrf_scores[row["message_id"]], source_type="conversation", verification_status="unverified"))
+        if category:
+            results = [r for r in results if r.category == category]
 
         # Sort by final fused score descending
         results.sort(key=lambda x: x.score, reverse=True)

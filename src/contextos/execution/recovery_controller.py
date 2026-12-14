@@ -14,12 +14,12 @@ class RecoveryController:
     def __init__(self, checkpoint_manager: Optional[DurableCheckpointManager] = None):
         self.checkpoint_manager = checkpoint_manager or DurableCheckpointManager()
 
-    def find_latest_checkpoint(self, execution_id: str) -> Optional[DurableCheckpoint]:
+    def find_latest_checkpoint(self, execution_id: str, project_id: Optional[str] = None) -> Optional[DurableCheckpoint]:
         storage_dir = self.checkpoint_manager.storage_dir
         matching = []
         for f in storage_dir.glob("*.json"):
             cp = self.checkpoint_manager.load_checkpoint(f.stem)
-            if cp and cp.execution_id == execution_id:
+            if cp and cp.execution_id == execution_id and (project_id is None or cp.project_id == project_id):
                 matching.append(cp)
 
         if not matching:
@@ -34,8 +34,8 @@ class RecoveryController:
             return True
         return False
 
-    def recover(self, execution_id: str) -> Dict[str, Any]:
-        cp = self.find_latest_checkpoint(execution_id)
+    def recover(self, execution_id: str, project_id: Optional[str] = None) -> Dict[str, Any]:
+        cp = self.find_latest_checkpoint(execution_id, project_id=project_id)
         if not cp:
             return {
                 "success": False,

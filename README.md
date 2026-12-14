@@ -1,182 +1,89 @@
-# ContextOS 2.0: Autonomous Execution, Orchestration & Zero-Friction Architecture
+# ContextOS
 
-**Version:** 2.0.0  
-**Type:** Production AI Operating Environment & Local-First Memory Infrastructure  
-**Execution Architecture:** Native-First Hybrid Orchestration (Centralized Native Controller + Explicit Subagent Gateway)  
-**Primary Objective:** Deliver a zero-friction, deterministic, self-discovering AI operating system featuring immutable agent communication (CACP 1.0), cryptographic durable checkpoints, and fail-closed permission gates while maintaining 100% backward compatibility with ContextOS 1.0 memory engines.
+Local project memory and retrieval for AI coding workflows. **Developer alpha.**
 
----
+ContextOS stores project facts, decisions, conversation records and checkpoints in local SQLite databases. It exposes these operations through MCP and a CLI. A host can supply a Python execution adapter; ContextOS does not include a general-purpose AI executor or a specialist-agent runtime.
 
-## Quickstart (Zero-Friction 10-Second Setup)
+## Install and start
 
-### 1-Liner Installation & Automatic Environment Bootstrap
-```bash
-pip install -e . && contextos bootstrap
-```
-`contextos bootstrap` automatically:
-1. Detects host OS, Python runtime (3.10+), and SQLite extensions (`sqlite-vec`, `fastembed`).
-2. Configures and checks SQLite WAL mode (`PRAGMA journal_mode = WAL;`).
-3. Executes database migrations and bootstraps `default-project`.
-4. Auto-detects and installs MCP configurations for **Claude Desktop**, **Cursor**, **Claude Code**, and **Antigravity**.
-5. Emits a deterministic, cryptographically signed installation manifest (`contextos/manifest.json`).
+Python 3.10+ is required. From a source checkout:
 
-### Unified CLI & AI Slash Commands
-ContextOS 2.0 guarantees 100% syntactic and semantic equivalence between terminal CLI commands and in-chat AI slash commands:
-
-| Capability | Terminal CLI | AI Slash Command | Description |
-| :--- | :--- | :--- | :--- |
-| **Status** | `contextos status` | `/ctx status` | Inspect project health, capability counts, and subagent state. |
-| **Doctor** | `contextos doctor` | `/ctx doctor` | Run full diagnostic suite across runtimes and vector dependencies. |
-| **Execute** | `contextos execute --request "..."` | `/ctx execute "..."` | Orchestrate task through default Native Execution Controller. |
-| **Subagents** | `contextos execute --subagents` | `/subagents "..."` | **Explicitly authorize** specialist subagent dispatch for the task. |
-| **Resume** | `contextos resume --id <exec-id>` | `/ctx resume <id>` | Resume interrupted execution safely from latest durable checkpoint. |
-| **Search** | `contextos search --query "..."` | `/ctx search "..."` | Hybrid RRF lexical (FTS5 BM25) + dense vector search. |
-| **Tools** | `contextos tools` | `/ctx tools` | List registered tools and circuit breaker states. |
-| **Agents** | `contextos agents` | `/ctx agents` | List 9 machine-readable specialist agent manifests. |
-| **Daemon** | `contextos daemon [start\|stop\|status]` | `/ctx daemon` | Keep ONNX fastembed model warm in memory to eliminate cold-start latency. |
-| **Load-Context** | `contextos load-context` | `/ctx load-context` | Auto-load project decisions, facts, and checkpoint resume state for new chats. |
-| **Budget** | `contextos budget` | `/ctx budget` | Monitor real-time token budget consumption and context window thresholds. |
-| **Checkpoint** | `contextos checkpoint [--batch]` | `/ctx checkpoint` | Create atomic cryptographic durable checkpoints for staged milestones. |
-
----
-
-## 1. Absolute Subagent Policy
-
-In ContextOS 2.0, the following invariant is strictly enforced:
-
-> **`subagents_enabled = false` by default across the entire system.**
-
-- Subagents are **never** spawned automatically by task complexity, long-horizon mode, multi-step dependencies, or orchestrator recommendations.
-- Subagent dispatch is **only authorized** by an explicit user-issued `/subagents` command or `--subagents` CLI flag.
-- The authorization is strictly single-task scoped: it expires immediately upon completion and never persists silently into future tasks.
-- In unsupported environments, the system raises a clear `SubagentCapabilityError` rather than fabricating or silently failing execution.
-
----
-
-## 2. Target 6-Layer Architecture
-
-```
-Layer 1: AI Interaction Layer
-  ├── Unified CLI Dispatcher (`contextos`) & AI Slash-Command Parser (`/ctx`, `/subagents`)
-  └── Zero-Friction Bootstrap Engine & Automatic Editor Configuration Adapters
-Layer 2: Intelligence Layer
-  ├── Intent Analyzer, Task Complexity Classifier, Dynamic Risk Classifier
-  └── Execution Planner (Automatic Quick / Deep / Long Horizon Mode Selection)
-Layer 3: Orchestration Layer
-  ├── Central Orchestrator & Task State Machine (PENDING → PLANNED → READY → RUNNING → COMPLETED)
-  ├── Native Execution Controller (Default single-agent sequential engine)
-  └── Explicit Subagent Controller (Gated strictly by user `/subagents` authorization)
-Layer 4: Communication Layer (CACP 1.0)
-  ├── Standard Versioned Message Envelope & Canonical JSON SHA-256 Payload Hasher
-  ├── Immutable Append-Only Message Store (`contextos/messages/`)
-  ├── Provenance & Trust Classifier (VERIFIED | SUPPORTED | UNVERIFIED | CONFLICTED | REJECTED)
-  └── Two-Phase Acknowledgement Handler & Exponential Backoff Retry Manager
-Layer 5: Execution & Security Layer
-  ├── Tool Registry & In-Memory Capability Discovery (<10ms latency floor)
-  ├── Fail-Closed Security Permission Engine (least privilege tool & filesystem gates)
-  ├── Tool Resilience Circuit Breaker (CLOSED → OPEN → HALF_OPEN state machine)
-  └── Durable Checkpoint Engine & Idempotent Side-Effect Recovery Controller
-Layer 6: Context & Storage Layer (ContextOS 1.0 Preserved)
-  ├── SQLite WAL Structured Storage (foreign keys, FTS5 BM25 virtual tables)
-  ├── Dense Vector Indexing via `sqlite-vec` & local ONNX `fastembed` (BAAI/bge-small-en-v1.5)
-  ├── Append-Only JSONL Event Archives with SHA-256 tamper-proof chaining
-  └── Markdown Snapshots & Project-Isolated Truth Bases
+```sh
+python -m pip install -e ".[test]"
+contextos bootstrap
+contextos doctor
+contextos status
 ```
 
----
+For a distribution install, build and install the wheel:
 
-## 3. ContextOS Agent Communication Protocol (CACP 1.0)
-
-CACP 1.0 governs all communication between the orchestrator, specialist agents, and external systems:
-
-### Standard Envelope Structure
-```json
-{
-  "protocol": "CACP",
-  "protocol_version": "1.0",
-  "message_id": "msg-8f12a4b89c01",
-  "task_id": "task-001",
-  "execution_id": "exec-992a-bc12",
-  "sender": "planner",
-  "receiver": "developer",
-  "message_type": "task_assignment",
-  "created_at": "2026-11-19T06:30:00Z",
-  "payload": {
-    "task_id": "task-001",
-    "objective": "Build authentication middleware"
-  },
-  "provenance": {
-    "source_ids": ["spec-auth.v1"],
-    "verification_status": "verified"
-  },
-  "integrity": {
-    "algorithm": "SHA-256",
-    "payload_hash": "a4f89b...3c2"
-  }
-}
+```sh
+python -m pip wheel --no-deps --wheel-dir dist .
+python -m pip install dist/contextos-2.0.0-py3-none-any.whl
 ```
 
-### Protocol Guarantees
-- **Immutability:** Original messages are never overwritten. Message corrections create new messages referencing `supersedes_message_id`.
-- **Integrity:** Payloads are hashed using canonical JSON serialization (sorted keys, compact separators). Any payload alteration fails verification.
-- **Acknowledgements:** Supported states: `RECEIVED`, `VALIDATED`, `REJECTED`, `PROCESSING`, and `COMPLETED`.
-- **Idempotency:** Unique operation IDs and exponential backoff with jitter prevent duplicate side-effects.
+Wheels include registry JSON, migrations, skill instructions, templates and scripts. The installed skill is available under `contextos/data/skill`. Bootstrap initializes local storage without modifying editor settings. `contextos bootstrap --install-integrations` explicitly installs detected adapters; unsupported/manual adapters report that setup is still required. Setup time depends on the machine and optional model downloads.
 
----
+The default data directory is `./contextos`; set `CONTEXTOS_ROOT` to an absolute path to share a chosen memory store across editor sessions. Installed editor configurations record absolute storage and workspace paths. Configurations with invalid JSON are left unchanged.
 
-## 4. Specialist Agent Registry & Least-Privilege Permissions
+## Daily use
 
-ContextOS 2.0 includes 9 machine-readable specialist manifests in `src/contextos/agents/manifests/`:
-
-| Specialist Agent | Core Capabilities | Permissions |
-| :--- | :--- | :--- |
-| **`planner`** | Task decomposition, dependency analysis, mode detection | `memory_read: true`, write: false |
-| **`researcher`** | Evidence collection, technical research, source comparison | `memory_read: true`, write: false |
-| **`architect`** | System architecture, data modeling, API contract design | `memory_read: true`, `memory_write: true` |
-| **`developer`** | Code implementation, refactoring, patch generation | `memory_read/write: true`, `filesystem_write: true` |
-| **`debugger`** | Root cause analysis, stack trace diagnosis, regression pinpointing | `memory_read: true`, `filesystem_write: false` |
-| **`tester`** | Test suite generation, edge case validation, test execution | `memory_read/write: true`, `filesystem_write: true` |
-| **`reviewer`** | Security audit, code quality review, compliance checking | `memory_read: true`, write: false |
-| **`security`** | Threat modeling, permission auditing, secret exposure prevention | `memory_read: true`, write: false |
-| **`documentation`** | API docs, architecture guides, onboarding guides | `memory_read/write: true`, `filesystem_write: true` |
-
----
-
-## 5. Durable Checkpoints & Safe Recovery Engine
-
-For long-horizon tasks and interrupted executions:
-- **Durable Checkpoints:** Every execution stage writes a cryptographically hashed checkpoint (`contextos/checkpoints/cp-<exec-id>-<task-id>.json`).
-- **Tampering Detection:** If a checkpoint file is altered or corrupted, `verify_integrity` returns `False`, rejecting corrupted checkpoints and rolling back safely.
-- **Side-Effect Reconciliation:** Resuming an interrupted execution (`contextos resume --id <exec-id>`) skips all previously validated stages and resumes execution precisely at the earliest safe continuation point (`resume_from_stage`) without repeating non-idempotent writes.
-
----
-
-## 6. Performance Benchmarks & Latency Floors
-
-ContextOS 2.0 enforces strict sub-second performance budgets verified by automated benchmarks:
-
-| Benchmark Operation | ContextOS 2.0 Latency | Specification Ceiling | Status |
-| :--- | :---: | :---: | :---: |
-| **In-Memory Capability Lookup** | **0.002 ms** | < 10.0 ms | **PASS (5000x faster)** |
-| **In-Memory Tool Lookup** | **0.002 ms** | < 10.0 ms | **PASS (5000x faster)** |
-| **Specialist Agent Manifest Discovery** | **0.003 ms** | < 10.0 ms | **PASS (3300x faster)** |
-| **CACP Canonical JSON SHA-256 Hashing** | **0.045 ms** | < 5.0 ms | **PASS (110x faster)** |
-| **Zero-Friction Bootstrap Duration** | **1.21 s** | < 5.0 s | **PASS (4x faster)** |
-
----
-
-## 7. Test Suite Status
-
-ContextOS 2.0 is validated with **81 tests across 28 test suites** with 100% pass rate:
-```bash
-pytest -v
-======================= 81 passed, 4 warnings in 28.93s =======================
+```sh
+contextos init --project-id my-project --name "My project"
+contextos search --project-id my-project --query "authentication decision" --mode fts
+contextos load-context --project-id my-project
+contextos budget --project-id my-project
+contextos checkpoint --project-id my-project --stage schema-reviewed --next-action tests
+contextos resume --project-id my-project --id EXECUTION_ID
+contextos audit
+contextos mcp
 ```
-- **ContextOS 1.0 Compatibility:** 34 tests covering SQLite WAL storage, hybrid RRF search, fastembed embeddings, MCP server, context manager, and memory integrity continue to pass without regression.
-- **ContextOS 2.0 Architecture:** 47 new tests covering CACP envelopes, immutable message stores, specialist registries, explicit subagent gates, durable checkpoints, recovery controllers, security permission engines, tool circuit breakers, and end-to-end integration.
 
----
+Record messages/facts/decisions through the MCP tools or Python memory APIs. Connecting an MCP server does not automatically capture every chat. The host must explicitly call the recording/retrieval tools. Facts and decisions use lexical and optional local semantic indexing; messages use lexical indexing by default to avoid an embedding computation on every write. A successful write with `semantic_indexed=false` has persisted the record; its response includes the indexing failure and lexical search remains available.
 
-## 8. License
+The slash-command parser shares CLI argument parsing: `/ctx search "query" --project-id my-project`, `/ctx plan "request"`, `/ctx resume EXECUTION_ID`. The host must wire the parser into its chat UI; MCP configuration alone does not install slash commands.
 
-Apache License 2.0. See `LICENSE` for details.
+`budget` estimates the **assembled ContextOS context block**, not the host model's live usage or all data stored on disk. Token counts are heuristic. The context pruner preserves instruction/constraint/state fields and raises `ContextBudgetExceeded` if protected content cannot fit.
+
+## Execution and recovery contract
+
+`plan` creates a heuristic stage plan. `execute` fails explicitly unless the embedding host constructs `ContextOSCommandService(executor=...)` with a trusted callable. The callable receives an input dictionary containing the objective, task ID, execution ID and previous outputs. It must perform the real action and return a dictionary. Stage-specific validation rules require explicit successful checks and evidence. Unknown validation rules fail closed.
+
+`--subagents` and `/subagents` report unsupported; authorization does not manufacture an execution result. Specialist manifests are descriptive metadata, not running agents.
+
+`resume` restores validated checkpoint **state** and reports `execution_resumed=false`. It does not replay external side effects. The host must reconcile files and external operations before continuing. The verification engine checks supplied evidence coverage and structure; it does not itself run a model review or authenticate the truth of supplied evidence.
+
+## Permissions and storage safety
+
+MCP handlers enforce host-granted permissions. The local-owner default grants memory reads/writes and bounded workspace reads. Workspace rollback/write tools are disabled unless `CONTEXTOS_ALLOW_WORKSPACE_WRITE=1` is set by the host. `CONTEXTOS_WORKSPACE` selects the permitted workspace (default: server working directory). A Python host can instead pass an explicit permission dictionary and workspace root. This is a local single-user trust boundary, not remote multi-tenant authentication or an OS sandbox.
+
+Project/chat/checkpoint identifiers reject traversal and reserved filesystem names. Partial rollback touches only the explicitly tracked paths. Full-workspace rollback restores its snapshot and removes newly created included files; do not run unrelated edits concurrently with a full-workspace transaction. VCS, dependencies and the actual memory storage directory are excluded; source packages named `contextos` are included. Transaction metadata and backups survive restart. Rollback validates backup hashes before writing, but a multi-file restore is not an atomic filesystem transaction.
+
+SQLite is authoritative for conversation records. Sequence allocation uses an immediate write transaction and a unique index. Archive exports use a durable outbox, file locks and idempotent retries. `ChatMemoryEngine.flush_archive(project_id, chat_id)` retries pending exports after a disk failure. Pending exports are reported by the MCP recording result. Lexical indexes update within database transactions.
+
+Checkpoints use atomic replacement and SHA-256 checksums. JSONL archive records include hash links; older records retain content-hash validation. These mechanisms detect accidental corruption and some edits, **not malicious tampering by someone who can rewrite files and recompute hashes**. They are not digital signatures. MCP integrity checks compare a requested chat archive against its SQLite records, including missing tail records. Keep data-directory access restricted; conversations are stored as plaintext.
+
+Backups created by the backup API cover SQLite. For a full recovery copy, also preserve the storage directory's archives, attachments, checkpoint files and transaction backups. Legacy checkpoints without project identity are not safe to associate with arbitrary projects. Schema upgrades run transactionally; historical duplicate sequence numbers require explicit repair rather than silent renumbering.
+
+## Embeddings and overhead
+
+Lexical search (`--mode fts`) does not load an embedding model. Semantic/hybrid search uses local FastEmbed and sqlite-vec; the first semantic operation may download model weights. `CONTEXTOS_MODEL_CACHE` optionally selects a shared model cache.
+
+`contextos daemon start|stop|status` manages an optional warm embedding process. It binds to loopback, requires a per-port local token, bounds request frames and checks the requested model. A failed daemon request falls back to local embedding. Local embedding still costs CPU/RAM; no fixed latency or token-saving percentage is claimed.
+
+Context assembly bounds conversation/fact/decision queries. FTS/vector table setup is cached per engine. Partial workspace snapshots are preferable for large repositories. Benchmark scripts report only the operations actually measured; a registry lookup is not an end-to-end application benchmark.
+
+## Validation
+
+```sh
+python -m pytest -q
+python evaluations/run_benchmarks.py --tasks 3 --root /temporary/benchmark-data
+```
+
+The evaluation runner implements three deterministic smoke scenarios (retention, supersession, checkpoint-state restoration). It does not execute a baseline agent. Unmeasured metrics are `null`, and no comparative improvement percentages are reported. See `docs/audit-fixes.md` for the remediation scope and release limitations.
+
+CI tests Python/OS combinations and builds a wheel for installation smoke tests. Actual OS coverage is established by CI results, not by a local test run.
+
+## License
+
+Apache-2.0; see [LICENSE](LICENSE).

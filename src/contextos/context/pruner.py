@@ -1,72 +1,40 @@
-"""
-ContextOS Deterministic Loss-Aware Context Pruner
-Enforces Section 8.2 priority hierarchy, ensuring critical instructions and constraints are never dropped.
-"""
-
-from typing import Any, Dict, List
+"""Bounded context selection that fails explicitly when immutable state cannot fit."""
+from copy import deepcopy
 from contextos.context.budget import ContextBudget
 
-class DeterministicPruner:
-    """Prunes context deterministically according to strict specification priorities."""
+class ContextBudgetExceeded(ValueError):
+    pass
 
-    def __init__(self, max_tokens: int = 32000):
+class DeterministicPruner:
+    def __init__(self, max_tokens=32000):
+        if max_tokens <= 0:
+            raise ValueError("max_tokens must be positive")
         self.budget = ContextBudget(max_tokens=max_tokens)
         self.max_tokens = max_tokens
 
-    def prune_context(self, context_payload: Dict[str, Any]) -> Dict[str, Any]:
-        """
-        Prunes context components in reverse priority order:
-        Removes lowest priority items first until token budget is satisfied.
-        Priority preservation:
-        1. User instructions (IMMUTABLE)
-        2. Constraints (IMMUTABLE)
-        3. Active task state (IMMUTABLE)
-        4. Verified project facts (high)
-        5. Decisions (medium)
-        6. Supporting knowledge (low)
-        7. Verbose tool outputs / logs (first to be pruned / truncated)
-        """
-        result = dict(context_payload)
-
-        # Calculate current estimated tokens
-        def total_tokens(d: Dict[str, Any]) -> int:
-            text = str(d)
-            return self.budget.estimate_tokens(text)
-
-        if total_tokens(result) <= self.max_tokens:
-            return result
-
-        # Step 1: Strip or truncate verbose tool logs / debug outputs (Priority 9)
-        if "tool_logs" in result:
-            tool_logs = result["tool_logs"]
-            if isinstance(tool_logs, list):
-                truncated_logs = []
-                for log in tool_logs:
-                    if len(str(log)) > 200:
-                        truncated_logs.append(str(log)[:200] + "... [TRUNCATED VERBOSE TOOL LOG]")
-                    else:
-                        truncated_logs.append(log)
-                result["tool_logs"] = truncated_logs
-
-        if total_tokens(result) <= self.max_tokens:
-            return result
-
-        # Step 2: Remove tool logs completely if still over
-        if "tool_logs" in result:
-            result["tool_logs"] = []
-
-        if total_tokens(result) <= self.max_tokens:
-            return result
-
-        # Step 3: Prune low-relevance supporting knowledge (Priority 8)
-        if "supporting_knowledge" in result:
-            result["supporting_knowledge"] = []
-
-        if total_tokens(result) <= self.max_tokens:
-            return result
-
-        # Step 4: Truncate execution evidence (Priority 7)
-        if "execution_evidence" in result:
-            result["execution_evidence"] = result["execution_evidence"][:2]
-
+    def prune_context(self, context_payload):
+        result = deepcopy(context_payload)
+        def over():
+            return self.budget.estimate_tokens(str(result)) > self.max_tokens
+        # Preserve immutable instruction/constraint/state keys. Remove complete
+        # low-priority records rather than silently truncating instructions.
+        for key in ("tool_logs", "supporting_knowledge", "execution_evidence", "indexed_files", "related_retrieval", "global_preferences", "messages", "chat_memories", "project_decisions", "project_facts"):
+            if not over():
+                break
+            values = result.get(key)
+            if not isinstance(values, list):
+                if key in result:
+                    result.pop(key)
+                continue
+            if key == "messages":
+                protected = [v for v in values if isinstance(v, dict) and v.get("role") in {"system", "developer", "user"}]
+                removable = [v for v in values if v not in protected]
+                while over() and removable:
+                    item = removable.pop(0)
+                    values.remove(item)
+            else:
+                while over() and values:
+                    values.pop()
+        if over():
+            raise ContextBudgetExceeded("Immutable context exceeds the estimated token budget; supply a larger budget or explicitly reduce protected state")
         return result

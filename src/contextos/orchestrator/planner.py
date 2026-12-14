@@ -22,6 +22,8 @@ class ExecutionPlanner:
 
     def plan(self, request: str, mode: Optional[str] = None) -> List[TaskContract]:
         exec_mode = mode.lower() if mode else self.detect_mode(request)
+        if exec_mode not in {"quick", "deep", "long"}:
+            raise ValueError("Unknown execution mode")
         exec_id = f"exec-{uuid.uuid4().hex[:8]}"
 
         authority = ExecutionAuthority(native_execution=True, subagents_authorized=False)

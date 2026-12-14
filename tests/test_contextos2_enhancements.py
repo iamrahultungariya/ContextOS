@@ -74,7 +74,7 @@ def test_safe_native_parallelism_gate():
     )
 
     # Both are read-only: should run concurrently without error
-    results = ctrl.execute_read_only_tasks_parallel([task1, task2])
+    results = ctrl.execute_read_only_tasks_parallel([task1, task2], action_fns={"t-test": lambda _: {"value": 1}, "t-lint": lambda _: {"value": 2}})
     assert len(results) == 2
     assert results[0]["success"] is True
     assert results[1]["success"] is True

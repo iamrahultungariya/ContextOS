@@ -1,0 +1,3 @@
+include LICENSE
+recursive-include skill *.md *.yaml *.json *.sql *.py
+recursive-include src/contextos *.json

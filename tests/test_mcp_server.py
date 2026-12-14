@@ -11,7 +11,7 @@ def test_mcp_tool_handlers_and_operations(tmp_path):
     runner = MigrationRunner(db_mgr)
     runner.initialize_all()
 
-    handlers = ContextOSToolHandlers(db_manager=db_mgr)
+    handlers = ContextOSToolHandlers(db_manager=db_mgr, workspace_root=tmp_path, permissions={"memory_read": True, "memory_write": True, "filesystem_read": True, "filesystem_write": True})
 
     # 1. init_project
     init_res = handlers.init_project("proj-mcp-1", "MCP Demo Project", "Demo description")

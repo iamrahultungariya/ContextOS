@@ -23,12 +23,12 @@ class AntigravityAdapter(BaseAIAdapter):
     def install(self, backup: bool = True) -> Dict[str, Any]:
         # Generates local MCP server descriptor if directory is present
         return {
-            "success": True,
+            "success": False,
             "adapter": self.name,
             "transport": "stdio",
             "command": f"{sys.executable} -m contextos.mcp.server",
-            "status": "configured"
+            "status": "manual_setup_required"
         }
 
     def verify(self) -> Dict[str, Any]:
-        return {"configured": True, "detected": self.is_detected()}
+        return {"configured": False, "detected": self.is_detected()}

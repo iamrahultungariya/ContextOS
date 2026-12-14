@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
+from contextos.storage.files import atomic_write, contained_path, validate_id
 
 
 class DurableCheckpoint(BaseModel):
@@ -20,6 +21,7 @@ class DurableCheckpoint(BaseModel):
     task_id: str
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     state_version: int = 1
+    project_id: str = "default-project"
     completed_stages: List[str] = Field(default_factory=list)
     pending_stages: List[str] = Field(default_factory=list)
     validated_outputs: Dict[str, Any] = Field(default_factory=dict)
@@ -86,12 +88,12 @@ class DurableCheckpointManager:
 
     def save_checkpoint(self, checkpoint: DurableCheckpoint) -> Path:
         checkpoint.integrity_hash = checkpoint.compute_hash()
-        cp_file = self.storage_dir / f"{checkpoint.checkpoint_id}.json"
-        cp_file.write_text(checkpoint.model_dump_json(indent=2), encoding="utf-8")
+        cp_file = contained_path(self.storage_dir, f"{validate_id(checkpoint.checkpoint_id)}.json")
+        atomic_write(cp_file, checkpoint.model_dump_json(indent=2))
         return cp_file
 
     def load_checkpoint(self, checkpoint_id: str) -> Optional[DurableCheckpoint]:
-        cp_file = self.storage_dir / f"{checkpoint_id}.json"
+        cp_file = contained_path(self.storage_dir, f"{validate_id(checkpoint_id)}.json")
         if not cp_file.exists():
             return None
         try:

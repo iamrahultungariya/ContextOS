@@ -11,11 +11,10 @@ def test_subagent_controller_authorization_gate():
     with pytest.raises(SubagentAuthorizationError, match="explicit /subagents command"):
         controller.dispatch(task, subagents_authorized=False)
 
-    # Authorized dispatch proceeds cleanly with specialist manifest
-    res = controller.dispatch(task, subagents_authorized=True, specialist_id="researcher")
-    assert res["success"] is True
-    assert res["specialist_id"] == "researcher"
-    assert res["assigned_permissions"]["filesystem_write"] is False  # Least privilege enforced
+    from contextos.orchestrator.subagent_controller import SubagentCapabilityError
+    with pytest.raises(SubagentCapabilityError):
+        controller.dispatch(task, subagents_authorized=True, specialist_id="researcher")
+
 
 def test_subagent_controller_unsupported_environment():
     from contextos.orchestrator.subagent_controller import ExplicitSubagentController, SubagentCapabilityError

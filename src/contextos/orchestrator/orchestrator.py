@@ -24,7 +24,8 @@ from contextos.execution.durable_checkpoint import DurableCheckpoint, DurableChe
 
 
 class CentralOrchestrator:
-    def __init__(self, checkpoint_manager: Optional[DurableCheckpointManager] = None):
+    def __init__(self, checkpoint_manager: Optional[DurableCheckpointManager] = None, executor=None):
+        self.executor = executor
         self.planner = ExecutionPlanner()
         self.controller = NativeExecutionController()
         self.checkpoint_manager = checkpoint_manager
@@ -33,7 +34,8 @@ class CentralOrchestrator:
         self,
         request: str,
         mode: Optional[str] = None,
-        execution_id: Optional[str] = None
+        execution_id: Optional[str] = None,
+        project_id: str = "default-project"
     ) -> Dict[str, Any]:
         exec_id = execution_id or str(uuid.uuid4())
 
@@ -51,7 +53,8 @@ class CentralOrchestrator:
         # 3. Execute tasks natively
         for i, task in enumerate(ordered_tasks):
             task.execution_id = exec_id
-            res = self.controller.execute_task(task)
+            task.inputs.update({"objective": task.objective, "request": request, "task_id": task.task_id, "execution_id": exec_id, "previous_outputs": dict(task_results)})
+            res = self.controller.execute_task(task, action_fn=self.executor)
             if not res["success"]:
                 return {
                     "success": False,
@@ -72,7 +75,8 @@ class CentralOrchestrator:
                 remaining = ordered_tasks[i + 1:]
                 next_act = remaining[0].task_id if remaining else "complete"
                 cp = DurableCheckpoint(
-                    checkpoint_id=f"cp-{exec_id[:8]}-{task.task_id}",
+                    checkpoint_id=f"cp-{uuid.uuid4().hex}",
+                    project_id=project_id,
                     execution_id=exec_id,
                     task_id=task.task_id,
                     completed_stages=[t.task_id for t in completed_tasks],

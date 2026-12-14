@@ -22,9 +22,10 @@ class SubagentCapabilityError(RuntimeError):
 
 
 class ExplicitSubagentController:
-    def __init__(self, agent_registry: Optional[AgentRegistry] = None, environment_supported: bool = True):
+    def __init__(self, agent_registry: Optional[AgentRegistry] = None, environment_supported: bool = False):
         self.agent_registry = agent_registry or AgentRegistry()
-        self.agent_registry.load_defaults()
+        if agent_registry is None:
+            self.agent_registry.load_defaults()
         self.environment_supported = environment_supported
 
     def dispatch(
@@ -45,18 +46,4 @@ class ExplicitSubagentController:
                 "Subagent execution is not supported in the current environment."
             )
 
-        # 3. Identify suitable specialist agent
-        role = specialist_id or "developer"
-        manifest = self.agent_registry.get(role)
-        if not manifest:
-            manifest = self.agent_registry.get("developer")
-
-        # 4. Return isolated task execution result
-        return {
-            "success": True,
-            "task_id": task.task_id,
-            "specialist_id": manifest.agent_id if manifest else role,
-            "assigned_permissions": manifest.permissions if manifest else {},
-            "status": "completed",
-            "result": f"Executed via specialist '{role}'"
-        }
+        raise SubagentCapabilityError("No specialist execution adapter is installed; no work was dispatched.")

@@ -38,3 +38,9 @@ jobs:
       - name: Verify Benchmark Execution
         run: |
           python evaluations/run_benchmarks.py
+
+      - name: Build wheel
+        run: python -m pip wheel --no-deps --wheel-dir dist .
+
+      - name: Smoke test installed wheel and MCP
+        run: python scripts/check_wheel.py dist/contextos-2.0.0-py3-none-any.whl

@@ -6,6 +6,7 @@ tracking OS, runtime, schema versions, installed adapters, checksums, and recove
 
 from __future__ import annotations
 
+from contextos.storage.files import atomic_write
 import hashlib
 import json
 import os
@@ -27,7 +28,7 @@ class AdapterRecord(BaseModel):
 class InstallationManifest(BaseModel):
     project_id: str
     version: str = "2.0.0"
-    schema_version: int = 1
+    schema_version: int = 2
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     updated_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     os_info: str = Field(default_factory=lambda: f"{platform.system()} {platform.release()} ({platform.machine()})")
@@ -73,10 +74,7 @@ class ManifestManager:
         self.root_dir.mkdir(parents=True, exist_ok=True)
         manifest.updated_at = datetime.now(timezone.utc).isoformat()
         manifest.manifest_hash = manifest.compute_hash()
-        self.manifest_path.write_text(
-            manifest.model_dump_json(indent=2),
-            encoding="utf-8"
-        )
+        atomic_write(self.manifest_path, manifest.model_dump_json(indent=2))
         return self.manifest_path
 
     def load_manifest(self, path: Optional[Path] = None) -> Optional[InstallationManifest]:

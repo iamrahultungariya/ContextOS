@@ -10,12 +10,11 @@ import json
 import sys
 from typing import List, Optional
 from contextos.commands.service import ContextOSCommandService
-from contextos.mcp.server import main as mcp_main
 
 
 class CLICommandDispatcher:
     def __init__(self, service: Optional[ContextOSCommandService] = None):
-        self.service = service or ContextOSCommandService()
+        self.service = service
 
     def build_parser(self) -> argparse.ArgumentParser:
         parser = argparse.ArgumentParser(
@@ -54,10 +53,12 @@ class CLICommandDispatcher:
         search_p = subparsers.add_parser("search", help="Execute hybrid search across project memory")
         search_p.add_argument("--project", "--project-id", dest="project_id", default="default-project", help="Project ID")
         search_p.add_argument("--query", required=True, help="Search query string")
+        search_p.add_argument("--mode", choices=["hybrid", "fts", "semantic", "structured"], default="hybrid")
         search_p.add_argument("--top-k", type=int, default=5, help="Number of results")
 
         # bootstrap
         boot_p = subparsers.add_parser("bootstrap", help="Run zero-friction bootstrap and editor configuration")
+        boot_p.add_argument("--install-integrations", action="store_true", help="Install detected editor configurations")
         boot_p.add_argument("--project-id", default="default-project", help="Project identifier")
 
         # plan
@@ -67,6 +68,7 @@ class CLICommandDispatcher:
 
         # execute
         exec_p = subparsers.add_parser("execute", help="Execute planned stages natively")
+        exec_p.add_argument("--project-id", default="default-project")
         exec_p.add_argument("--request", default="Default execution task", help="Execution goal or request")
         exec_p.add_argument("--mode", default=None, choices=["quick", "deep", "long"], help="Execution mode")
         exec_p.add_argument("--task-id", default=None, help="Task identifier")
@@ -80,11 +82,12 @@ class CLICommandDispatcher:
 
         # daemon
         daemon_p = subparsers.add_parser("daemon", help="Manage fastembed persistent background daemon")
-        daemon_p.add_argument("action", nargs="?", default="status", choices=["start", "stop", "status", "run"], help="Daemon action")
+        daemon_p.add_argument("action", nargs="?", default="status", choices=["start", "stop", "status"], help="Daemon action")
         daemon_p.add_argument("--port", type=int, default=58421, help="Daemon port")
 
         # load-context
         ctx_p = subparsers.add_parser("load-context", help="Load project context block for new chats")
+        ctx_p.add_argument("--context-limit", type=int, default=None)
         ctx_p.add_argument("--project", "--project-id", dest="project_id", default=None, help="Project ID")
 
         # budget
@@ -94,6 +97,8 @@ class CLICommandDispatcher:
 
         # checkpoint
         cp_p = subparsers.add_parser("checkpoint", aliases=["create-checkpoint"], help="Create durable checkpoint")
+        cp_p.add_argument("--project", "--project-id", dest="project_id", default="default-project")
+        cp_p.add_argument("--chat", "--chat-id", dest="chat_id", default=None)
         cp_p.add_argument("--execution-id", "--id", dest="execution_id", default=None, help="Execution ID")
         cp_p.add_argument("--task-id", default="task-manual", help="Task ID")
         cp_p.add_argument("--stage", "--stages", dest="stages", default="", help="Comma-separated stage names")
@@ -126,6 +131,7 @@ class CLICommandDispatcher:
             return 0
 
         if args.command in ("mcp", "mcp-server"):
+            from contextos.mcp.server import main as mcp_main
             mcp_main()
             return 0
 
@@ -138,7 +144,8 @@ class CLICommandDispatcher:
         params = vars(args)
         params.pop("command", None)
 
-        resp = self.service.execute(command=cmd_name, params=params, caller="cli")
+        service = self.service or ContextOSCommandService()
+        resp = service.execute(command=cmd_name, params=params, caller="cli")
         if resp.success:
             print(json.dumps(resp.data, indent=2))
             return 0

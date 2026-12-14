@@ -29,8 +29,8 @@ def test_ai_slash_command_parsing_and_subagent_security(tmp_path: Path):
 
     # Explicit direct user command /subagents authorizes ONLY for this execution
     res_authorized = parser.parse_and_execute("/subagents", is_direct_user_message=True)
-    assert res_authorized.success is True
-    assert res_authorized.data.get("subagents_authorized") is True
+    assert res_authorized.success is False
+    assert res_authorized.data["execution_authority"]["subagents_authorized"] is True
 
     # Subsequent command does NOT persist authorization
     res_next = parser.parse_and_execute("/ctx status", is_direct_user_message=True)

@@ -3,7 +3,10 @@ ContextOS MCP Tool Handlers
 Exposes secure, permission-controlled ContextOS operations.
 """
 
+import os
 from pathlib import Path
+from contextos.security.permissions import requires
+from contextos.storage.files import contained_path, validate_id
 from typing import Any, Dict, List, Optional
 
 from contextos.context.sanitizer import ToolPayloadSanitizer
@@ -25,8 +28,10 @@ from contextos.storage.snapshots import SnapshotManager
 class ContextOSToolHandlers:
     """Dispatches MCP tool requests to ContextOS engines with structured responses."""
 
-    def __init__(self, db_manager: Optional[DatabaseManager] = None):
-        self.db_manager = db_manager or DatabaseManager()
+    def __init__(self, db_manager: Optional[DatabaseManager] = None, permissions=None, workspace_root=None):
+        self.db_manager = db_manager or DatabaseManager(root_dir=os.environ.get("CONTEXTOS_ROOT"))
+        self.permissions = dict(permissions) if permissions is not None else {"memory_read": True, "memory_write": True, "filesystem_read": True, "filesystem_write": os.environ.get("CONTEXTOS_ALLOW_WORKSPACE_WRITE") == "1"}
+        self.workspace_root = Path(workspace_root or os.environ.get("CONTEXTOS_WORKSPACE") or Path.cwd()).resolve()
         self.runner = MigrationRunner(self.db_manager)
         self.chat_engine = ChatMemoryEngine(self.db_manager)
         self.project_engine = ProjectMemoryEngine(self.db_manager)
@@ -41,6 +46,7 @@ class ContextOSToolHandlers:
         self.transaction_mgr = StageTransactionManager(self.db_manager.root_dir)
         self.governor = ContextBudgetGovernor()
 
+    @requires("memory_write")
     def init_project(
         self, project_id: str, name: str, description: str = ""
     ) -> Dict[str, Any]:
@@ -49,6 +55,7 @@ class ContextOSToolHandlers:
         proj = self.project_engine.register_project(project_id, name, description)
         return {"success": True, "project": proj.model_dump()}
 
+    @requires("memory_write")
     def register_chat(
         self, project_id: str, chat_id: str, title: str = "Untitled Chat"
     ) -> Dict[str, Any]:
@@ -56,6 +63,7 @@ class ContextOSToolHandlers:
         chat = self.chat_engine.register_chat(project_id, chat_id, title)
         return {"success": True, "chat": chat.model_dump()}
 
+    @requires("memory_write")
     def record_message(
         self,
         project_id: str,
@@ -72,10 +80,11 @@ class ContextOSToolHandlers:
             content=content,
             message_type=message_type,
         )
-        # Also index into hybrid retrieval
-        self.hybrid_engine.index_message(project_id, msg)
-        return {"success": True, "message_id": msg.message_id, "sequence": msg.sequence_number}
+        with self.db_manager.get_project_connection(project_id) as conn:
+            pending = conn.execute("SELECT COUNT(*) FROM archive_outbox WHERE message_id=?", (msg.message_id,)).fetchone()[0]
+        return {"success": True, "message_id": msg.message_id, "sequence": msg.sequence_number, "archive_pending": bool(pending), "indexing": "lexical", "semantic_indexed": False}
 
+    @requires("memory_write")
     def record_fact(
         self,
         project_id: str,
@@ -86,7 +95,9 @@ class ContextOSToolHandlers:
         source_chat_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Record an observed or verified fact into shared project memory."""
-        st = SourceType(source_type) if source_type in [e.value for e in SourceType] else SourceType.VERIFIED_FACT
+        st = SourceType(source_type)
+        if not 0 <= confidence <= 1:
+            raise ValueError("confidence must be between 0 and 1")
         fact = self.project_engine.record_fact(
             project_id=project_id,
             content=content,
@@ -95,9 +106,14 @@ class ContextOSToolHandlers:
             confidence=confidence,
             source_chat_id=source_chat_id,
         )
-        self.hybrid_engine.index_fact(project_id, fact)
-        return {"success": True, "fact_id": fact.fact_id}
+        try:
+            self.hybrid_engine.index_fact(project_id, fact)
+            indexing = {"semantic_indexed": True}
+        except Exception as exc:
+            indexing = {"semantic_indexed": False, "indexing_error": str(exc)}
+        return {"success": True, "fact_id": fact.fact_id, **indexing}
 
+    @requires("memory_write")
     def record_decision(
         self,
         project_id: str,
@@ -114,9 +130,14 @@ class ContextOSToolHandlers:
             rationale=rationale,
             supersedes_decision_id=supersedes_id,
         )
-        self.hybrid_engine.index_decision(project_id, dec)
-        return {"success": True, "decision_id": dec.decision_id}
+        try:
+            self.hybrid_engine.index_decision(project_id, dec)
+            indexing = {"semantic_indexed": True}
+        except Exception as exc:
+            indexing = {"semantic_indexed": False, "indexing_error": str(exc)}
+        return {"success": True, "decision_id": dec.decision_id, **indexing}
 
+    @requires("memory_write")
     def create_checkpoint(
         self,
         project_id: str,
@@ -130,6 +151,7 @@ class ContextOSToolHandlers:
         referenced_files: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """Create a recoverable task checkpoint."""
+        referenced_files = [str(contained_path(self.workspace_root, f)) for f in (referenced_files or [])]
         cp = self.checkpoint_engine.create_checkpoint(
             project_id=project_id,
             chat_id=chat_id,
@@ -143,12 +165,14 @@ class ContextOSToolHandlers:
         )
         return {"success": True, "checkpoint_id": cp.checkpoint_id}
 
+    @requires("memory_read")
     def recover_checkpoint(
         self, project_id: str, chat_id: str
     ) -> Dict[str, Any]:
         """Recover state from the latest valid checkpoint."""
         return self.checkpoint_engine.recover_latest_checkpoint(project_id, chat_id)
 
+    @requires("memory_read")
     def hybrid_search(
         self,
         project_id: str,
@@ -164,6 +188,7 @@ class ContextOSToolHandlers:
             "results": [r.model_dump() for r in results],
         }
 
+    @requires("memory_write")
     def export_snapshot(
         self, project_id: str, chat_id: Optional[str] = None
     ) -> Dict[str, Any]:
@@ -178,6 +203,7 @@ class ContextOSToolHandlers:
             "project_snapshot": str(proj_snap),
         }
 
+    @requires("memory_read")
     def verify_integrity(
         self, project_id: str, chat_id: Optional[str] = None
     ) -> Dict[str, Any]:
@@ -185,6 +211,10 @@ class ContextOSToolHandlers:
         archive_valid = True
         if chat_id:
             archive_valid = self.archive.verify_archive_integrity(project_id, chat_id)
+            if archive_valid:
+                archived = self.archive.read_messages(project_id, chat_id)
+                stored = self.chat_engine.get_messages(project_id, chat_id)
+                archive_valid = [(m.message_id, m.content_hash, m.sequence_number) for m in archived] == [(m.message_id, m.content_hash, m.sequence_number) for m in stored]
 
         db_valid = False
         with self.db_manager.get_project_connection(project_id) as conn:
@@ -197,6 +227,7 @@ class ContextOSToolHandlers:
             "archive_integrity": archive_valid,
         }
 
+    @requires("memory_write")
     def create_backup(self, project_id: str) -> Dict[str, Any]:
         """Create an online SQLite backup of a project."""
         backup_path = self.backup_manager.backup_project(project_id)
@@ -206,6 +237,7 @@ class ContextOSToolHandlers:
             "backup_file": str(backup_path),
         }
 
+    @requires("memory_write")
     def sanitize_tool_payload(
         self,
         project_id: str,
@@ -224,6 +256,7 @@ class ContextOSToolHandlers:
             "attachment_path": res.attachment_path,
         }
 
+    @requires("filesystem_read")
     def evaluate_memory_drift(
         self,
         project_id: str,
@@ -231,7 +264,8 @@ class ContextOSToolHandlers:
         memory_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Evaluates memory anchors against disk files to detect code drift and staleness."""
-        reports = self.drift_engine.evaluate_drift(project_id, Path(workspace_root), memory_id)
+        workspace = contained_path(self.workspace_root, workspace_root)
+        reports = self.drift_engine.evaluate_drift(project_id, workspace, memory_id)
         return {
             "reports": [
                 {
@@ -246,6 +280,7 @@ class ContextOSToolHandlers:
             ]
         }
 
+    @requires("memory_read")
     def resilient_search(
         self,
         project_id: str,
@@ -263,6 +298,7 @@ class ContextOSToolHandlers:
             "results": [r.model_dump() for r in res["results"]],
         }
 
+    @requires("filesystem_write")
     def begin_stage_transaction(
         self,
         project_id: str,
@@ -271,17 +307,22 @@ class ContextOSToolHandlers:
         tracked_files: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """Begins an atomic workspace stage snapshot for rollback safety."""
-        txn = self.transaction_mgr.begin_stage(project_id, stage_id, Path(workspace_root), tracked_files)
+        workspace = contained_path(self.workspace_root, workspace_root)
+        txn = self.transaction_mgr.begin_stage(project_id, stage_id, workspace, tracked_files)
         return {
             "transaction_id": txn.transaction_id,
             "status": txn.status,
             "tracked_count": len(txn.snapshots),
         }
 
+    @requires("filesystem_write")
     def rollback_stage_transaction(self, transaction_id: str) -> Dict[str, Any]:
         """Reverts workspace changes made during an unverified or failed stage."""
+        txn = self.transaction_mgr._load(transaction_id)
+        contained_path(self.workspace_root, txn.workspace_root)
         return self.transaction_mgr.rollback_stage(transaction_id)
 
+    @requires("filesystem_write")
     def commit_stage_transaction(self, transaction_id: str) -> Dict[str, Any]:
         """Commits stage transaction on successful verification."""
         self.transaction_mgr.commit_stage(transaction_id)

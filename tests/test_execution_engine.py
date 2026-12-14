@@ -116,6 +116,9 @@ def test_four_pass_verification_engine():
 
     requirements = ["Enable WAL mode", "Support sqlite-vec", "Single model only"]
     implementation_details = {
+        "requirement_evidence": {req: "Local adapter artifact" for req in requirements},
+        "test_evidence": [{"command": "pytest", "exit_code": 0, "output": "3 passed"}],
+        "review_evidence": {"consistency": "Reviewed SQLite configuration", "edge_cases": ["missing extension"], "passed": True},
         "wal_enabled": True,
         "sqlite_vec_support": True,
         "no_subagents": True,

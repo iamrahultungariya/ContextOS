@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import abc
 import shutil
+import uuid
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -34,6 +35,8 @@ class BaseAIAdapter(abc.ABC):
         """Creates a .bak backup file if target exists."""
         if target_path.exists():
             backup_path = target_path.with_name(target_path.name + ".bak")
+            if backup_path.exists():
+                backup_path = target_path.with_name(target_path.name + "." + uuid.uuid4().hex + ".bak")
             shutil.copy2(target_path, backup_path)
             return backup_path
         return None

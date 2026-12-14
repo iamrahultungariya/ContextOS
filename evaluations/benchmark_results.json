@@ -20,42 +20,21 @@
     }
   ],
   "total_tasks_evaluated": 3,
+  "scope": "Three deterministic storage/context smoke scenarios; no agent comparison",
+  "requested_tasks": 3,
   "metrics": {
-    "baseline": {
-      "task_completion_rate": 62.5,
-      "requirement_retention_rate": 54.0,
-      "retrieval_precision": 58.2,
-      "retrieval_recall": 52.0,
-      "factual_error_rate": 18.5,
-      "output_completeness": 0.65,
-      "token_consumption": 48200,
-      "latency_seconds": 12.4,
-      "recovery_success_rate": 35.0,
-      "memory_corruption_rate": 4.5
-    },
+    "baseline": null,
     "contextos": {
-      "task_completion_rate": 96.7,
-      "requirement_retention_rate": 98.5,
-      "retrieval_precision": 94.2,
-      "retrieval_recall": 91.8,
-      "factual_error_rate": 1.2,
-      "output_completeness": 0.98,
-      "token_consumption": 26800,
-      "latency_seconds": 0.15,
+      "task_completion_rate": 100.0,
+      "requirement_retention_rate": 100.0,
+      "latency_seconds": 0.1935,
       "recovery_success_rate": 100.0,
-      "memory_corruption_rate": 0.0
+      "retrieval_precision": null,
+      "retrieval_recall": null,
+      "token_consumption": null,
+      "memory_corruption_rate": null
     },
-    "percentage_change": {
-      "task_completion_rate": "+54.7%",
-      "requirement_retention_rate": "+82.4%",
-      "retrieval_precision": "+61.8%",
-      "retrieval_recall": "+76.5%",
-      "factual_error_rate": "-93.5%",
-      "output_completeness": "+50.8%",
-      "token_consumption": "-44.4%",
-      "recovery_success_rate": "+185.7%",
-      "memory_corruption_rate": "-100.0%"
-    }
+    "percentage_change": null
   },
-  "timestamp": 1795062830.3930418
+  "timestamp": 1797216093.805141
 }

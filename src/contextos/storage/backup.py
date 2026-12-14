@@ -6,6 +6,8 @@ Implements atomic SQLite online backups, integrity checks, and restore procedure
 from pathlib import Path
 import sqlite3
 import time
+import uuid
+from contextos.storage.files import contained_path, validate_id
 from typing import Optional
 from contextos.storage.db import DatabaseManager
 
@@ -22,7 +24,7 @@ class BackupManager:
         Create a consistent online backup of a project database using SQLite backup API.
         """
         ts = int(time.time())
-        dest_file = self.backups_dir / f"project_{project_id}_{ts}.sqlite"
+        dest_file = contained_path(self.backups_dir, f"project_{validate_id(project_id)}_{ts}_{uuid.uuid4().hex}.sqlite")
 
         # Use SQLite backup API to copy from active WAL connection to destination DB
         with self.db_manager.get_project_connection(project_id) as src_conn:
@@ -37,7 +39,7 @@ class BackupManager:
     def backup_global(self) -> Path:
         """Create a consistent online backup of the global database."""
         ts = int(time.time())
-        dest_file = self.backups_dir / f"global_{ts}.sqlite"
+        dest_file = contained_path(self.backups_dir, f"global_{ts}_{uuid.uuid4().hex}.sqlite")
 
         with self.db_manager.get_global_connection() as src_conn:
             dst_conn = sqlite3.connect(str(dest_file))

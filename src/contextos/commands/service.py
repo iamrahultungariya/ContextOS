@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 import uuid
+import os
+from contextos.storage.files import atomic_write, file_lock, validate_id
 
 from contextos.capabilities.registry import CapabilityRegistry
 from contextos.tools.registry import ToolRegistry
@@ -33,8 +35,8 @@ from .models import CommandRequest, CommandResponse
 
 
 class ContextOSCommandService:
-    def __init__(self, root_dir: Optional[Path] = None):
-        self.root_dir = Path(root_dir) if root_dir else Path("contextos")
+    def __init__(self, root_dir: Optional[Path] = None, executor=None):
+        self.root_dir = Path(root_dir or os.environ.get("CONTEXTOS_ROOT", "contextos")).resolve()
         self.manifest_manager = ManifestManager(root_dir=self.root_dir)
         self.db_manager = DatabaseManager(root_dir=self.root_dir)
         self.handlers = ContextOSToolHandlers(db_manager=self.db_manager)
@@ -42,6 +44,7 @@ class ContextOSCommandService:
         # Initialize registries
         self.capability_registry = CapabilityRegistry()
         self.capability_registry.load_defaults()
+        self.capability_registry.get("orchestration.native").enabled = executor is not None
 
         self.tool_registry = ToolRegistry()
         self.tool_registry.load_defaults()
@@ -55,10 +58,27 @@ class ContextOSCommandService:
         self.permission_engine = PermissionEngine()
         self.subagent_controller = ExplicitSubagentController(agent_registry=self.agent_registry)
 
-        self.orchestrator = CentralOrchestrator(checkpoint_manager=self.checkpoint_manager)
-        self.message_store = ImmutableMessageStore(storage_dir=self.root_dir / "messages")
+        self.orchestrator = CentralOrchestrator(checkpoint_manager=self.checkpoint_manager, executor=executor)
+        self._message_store = None
 
+        self.audit_path = self.root_dir / "logs" / "audit.jsonl"
         self.audit_log: List[Dict[str, Any]] = []
+
+    @property
+    def message_store(self):
+        if self._message_store is None:
+            self._message_store = ImmutableMessageStore(storage_dir=self.root_dir / "messages")
+        return self._message_store
+
+    def _record_audit(self, event):
+        with file_lock(self.audit_path.with_suffix(".lock")):
+            with self.audit_path.open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps(event) + "\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+        self.audit_log.append(event)
+        self.audit_log = self.audit_log[-1000:]
+
 
     def execute(self, command: str, params: Optional[Dict[str, Any]] = None, caller: str = "internal") -> CommandResponse:
         params = params or {}
@@ -101,7 +121,7 @@ class ContextOSCommandService:
                 "duration_ms": duration,
                 "error": f"Unknown command: '{command}'"
             }
-            self.audit_log.append(audit_event)
+            self._record_audit(audit_event)
             return CommandResponse(
                 success=False,
                 command=command,
@@ -121,7 +141,7 @@ class ContextOSCommandService:
                 "error": resp.error
             }
             resp.audit_event = audit_event
-            self.audit_log.append(audit_event)
+            self._record_audit(audit_event)
             return resp
         except Exception as e:
             duration = (time.time() - start_time) * 1000
@@ -133,7 +153,7 @@ class ContextOSCommandService:
                 "duration_ms": duration,
                 "error": str(e)
             }
-            self.audit_log.append(audit_event)
+            self._record_audit(audit_event)
             return CommandResponse(
                 success=False,
                 command=command,
@@ -148,7 +168,7 @@ class ContextOSCommandService:
             command="version",
             data={
                 "version": "2.0.0",
-                "architecture": "Native-First Hybrid Orchestration",
+                "architecture": "Local project memory with optional host execution adapter",
                 "protocol": "CACP/1.0"
             }
         )
@@ -176,12 +196,13 @@ class ContextOSCommandService:
         from contextos.bootstrap.engine import BootstrapEngine
         project_id = params.get("project_id", "default-project")
         engine = BootstrapEngine(root_dir=self.root_dir)
-        res = engine.run(project_id=project_id)
+        res = engine.run(project_id=project_id, install_integrations=bool(params.get("install_integrations", False)))
         is_success = res.success if hasattr(res, "success") else (res.get("success", True) if isinstance(res, dict) else True)
         res_data = res.model_dump() if hasattr(res, "model_dump") else (res if isinstance(res, dict) else {"result": str(res)})
         return CommandResponse(
             success=is_success,
             command="bootstrap",
+            error=res.error or (None if is_success else "Integration setup incomplete. Check manual adapter instructions."),
             data=res_data
         )
 
@@ -214,8 +235,10 @@ class ContextOSCommandService:
 
         # SQLite
         try:
-            conn = sqlite3.connect(":memory:")
-            conn.execute("PRAGMA journal_mode = WAL;")
+            conn = sqlite3.connect(str(self.db_manager.logs_dir / "doctor.sqlite"))
+            mode = conn.execute("PRAGMA journal_mode = WAL;").fetchone()[0]
+            if mode.lower() != "wal":
+                raise RuntimeError("WAL unavailable")
             conn.close()
             checks["sqlite_wal"] = {"ok": True, "version": sqlite3.sqlite_version}
         except Exception as e:
@@ -240,6 +263,7 @@ class ContextOSCommandService:
             checks["fastembed"] = {"ok": True}
         except Exception as e:
             checks["fastembed"] = {"ok": False, "error": str(e)}
+            all_ok = False
 
         return CommandResponse(
             success=all_ok,
@@ -314,7 +338,7 @@ class ContextOSCommandService:
         project_id = params.get("project_id", "default-project")
         query = params.get("query", "")
         top_k = params.get("top_k", 5)
-        results = self.handlers.resilient_search(project_id, query, top_k=top_k)
+        results = self.handlers.resilient_search(project_id, query, top_k=top_k, mode=params.get("mode") or "hybrid")
         return CommandResponse(
             success=True,
             command="search",
@@ -347,7 +371,10 @@ class ContextOSCommandService:
         task_id = params.get("task_id") or f"task-{uuid.uuid4().hex[:6]}"
         exec_id = params.get("execution_id") or str(uuid.uuid4())
 
-        orch_res = self.orchestrator.coordinate(request=request, mode=mode, execution_id=exec_id)
+        if params.get("subagents"):
+            return CommandResponse(success=False, command="execute", error="No specialist execution adapter is installed; no work was dispatched.", data={"status": "unsupported", "execution_id": exec_id, "execution_authority": {"native_execution": False, "subagents_authorized": True}})
+        project_id = validate_id(params.get("project_id") or "default-project")
+        orch_res = self.orchestrator.coordinate(request=request, mode=mode, execution_id=exec_id, project_id=project_id)
 
         # Record verified execution outcome in immutable CACP message store
         cacp_msg = CACPMessage(
@@ -355,7 +382,7 @@ class ContextOSCommandService:
             receiver="client",
             task_id=task_id,
             execution_id=exec_id,
-            message_type="task_result",
+            message_type="task_result" if orch_res["success"] else "error",
             payload={
                 "request": request,
                 "mode": orch_res.get("mode"),
@@ -363,12 +390,13 @@ class ContextOSCommandService:
             },
             provenance={
                 "source_ids": ["orchestrator.native"],
-                "verification_status": "verified"
+                "verification_status": "supported" if orch_res["success"] else "unverified"
             }
         )
         self.message_store.append_message(cacp_msg)
 
         data = {
+            "execution_id": exec_id,
             "status": "completed" if orch_res["success"] else "failed",
             "execution_authority": orch_res["execution_authority"],
             "completed_tasks": [t.model_dump() for t in orch_res.get("completed_tasks", [])],
@@ -385,47 +413,47 @@ class ContextOSCommandService:
     # 12. resume
     def _cmd_resume(self, params: Dict[str, Any]) -> CommandResponse:
         execution_id = params.get("execution_id")
-        if execution_id and self.recovery_controller.detect_interruption(execution_id):
-            rec_state = self.recovery_controller.recover(execution_id)
-            return CommandResponse(
-                success=rec_state.get("success", True),
-                command="resume",
-                data=rec_state
-            )
-
-        project_id = params.get("project_id", "default-project")
-        chat_id = params.get("chat_id", "default-chat")
-        res = self.handlers.recover_latest(project_id, chat_id)
-        return CommandResponse(
-            success=res.get("success", False),
-            command="resume",
-            data=res
-        )
+        project_id = params.get("project_id") or "default-project"
+        if execution_id:
+            rec_state = self.recovery_controller.recover(execution_id, project_id=project_id)
+            rec_state["status"] = "state_restored" if rec_state.get("success") else "not_recovered"
+            rec_state["execution_resumed"] = False
+            return CommandResponse(success=rec_state.get("success", False), command="resume", data=rec_state, error=rec_state.get("error"))
+        chat_id = params.get("chat_id") or "default-chat"
+        res = self.handlers.recover_checkpoint(project_id, chat_id)
+        res["execution_resumed"] = False
+        return CommandResponse(success=res.get("recovered", False), command="resume", data=res, error=None if res.get("recovered") else res.get("reason"))
 
     # 13. audit
     def _cmd_audit(self, params: Dict[str, Any]) -> CommandResponse:
-        return CommandResponse(
-            success=True,
-            command="audit",
-            data={"events": self.audit_log, "total_events": len(self.audit_log)}
-        )
+        from collections import deque
+        events = deque(maxlen=1000)
+        total = 0
+        with file_lock(self.audit_path.with_suffix(".lock")):
+            if self.audit_path.exists():
+                with self.audit_path.open(encoding="utf-8") as stream:
+                    for line in stream:
+                        events.append(json.loads(line))
+                        total += 1
+        return CommandResponse(success=True, command="audit", data={"events": list(events), "total_events": total})
 
     # 14. config
     def _cmd_config(self, params: Dict[str, Any]) -> CommandResponse:
         return CommandResponse(
             success=True,
             command="config",
-            data={"storage_root": str(self.root_dir.resolve()), "execution_mode": "native"}
+            data={"storage_root": str(self.root_dir.resolve()), "execution_mode": "native" if self.orchestrator.executor else "unavailable"}
         )
 
     # 15. migrate
     def _cmd_migrate(self, params: Dict[str, Any]) -> CommandResponse:
         runner = MigrationRunner(self.db_manager)
-        runner.initialize_all()
+        projects = [p.name for p in self.db_manager.projects_dir.iterdir() if (p / "project.sqlite").is_file()]
+        runner.initialize_all(active_projects=projects)
         return CommandResponse(
             success=True,
             command="migrate",
-            data={"status": "migrated", "version": 1}
+            data={"status": "migrated", "version": 2, "projects": projects}
         )
 
     # 16. daemon
@@ -471,24 +499,19 @@ class ContextOSCommandService:
         manifest = self.manifest_manager.load_manifest()
         project_id = params.get("project_id") or (manifest.project_id if manifest else "default-project")
 
-        # Load facts and decisions safely
-        try:
-            facts = self.handlers.project_engine.list_facts(project_id)
-        except Exception:
-            facts = []
-
-        try:
-            decisions = self.handlers.project_engine.list_decisions(project_id)
-        except Exception:
-            decisions = []
+        facts = self.handlers.project_engine.list_facts(project_id, limit=10)
+        decisions = self.handlers.project_engine.list_decisions(project_id, limit=10)
 
         # Check for latest checkpoint
         last_checkpoint = None
         cp_dir = self.root_dir / "checkpoints"
         if cp_dir.exists():
             cp_files = sorted(cp_dir.glob("*.json"), key=lambda f: f.stat().st_mtime, reverse=True)
-            if cp_files:
-                last_checkpoint = self.checkpoint_manager.load_checkpoint(cp_files[0].stem)
+            for path in cp_files:
+                cp = self.checkpoint_manager.load_checkpoint(path.stem)
+                if cp and cp.project_id == project_id and self.checkpoint_manager.verify_integrity(cp):
+                    last_checkpoint = cp
+                    break
 
         # Build clean, high-density context block
         lines = [
@@ -504,7 +527,7 @@ class ContextOSCommandService:
         else:
             lines.append("  - (None recorded yet)")
 
-        lines.append(f"- **Active Verified Facts ({len(facts)}):**")
+        lines.append(f"- **Recorded Active Facts ({len(facts)}):**")
         if facts:
             for f in facts[:10]:
                 fact_text = f.content if hasattr(f, "content") else getattr(f, "fact_statement", str(f))
@@ -527,6 +550,15 @@ class ContextOSCommandService:
         context_block = "\n".join(lines)
         from contextos.context.budget import ContextBudget
         budget = ContextBudget()
+        cap = int(params.get("context_limit") or self.db_manager.config.execution.max_working_tokens)
+        if cap < 1:
+            raise ValueError("Context limit must be positive")
+        while budget.estimate_tokens(context_block) > cap:
+            index = next((i for i in range(len(lines)-1, -1, -1) if lines[i].startswith("  - [")), None)
+            if index is None:
+                raise ValueError("Checkpoint and project metadata exceed the context limit")
+            lines.pop(index)
+            context_block = "\n".join(lines) + "\n[Some records omitted to fit the context limit]"
         est_tokens = budget.estimate_tokens(context_block)
 
         return CommandResponse(
@@ -544,84 +576,22 @@ class ContextOSCommandService:
 
     # 18. budget
     def _cmd_budget(self, params: Dict[str, Any]) -> CommandResponse:
-        manifest = self.manifest_manager.load_manifest()
-        project_id = params.get("project_id") or (manifest.project_id if manifest else "default-project")
         max_tokens = int(params.get("max_tokens") or 200000)
-
-        from contextos.context.budget import ContextBudget
+        if max_tokens <= 0:
+            raise ValueError("max_tokens must be positive")
+        context = self._cmd_load_context(params)
+        used = context.data["estimated_tokens"]
         from contextos.context.governor import ContextBudgetGovernor
-        governor = ContextBudgetGovernor(default_max_tokens=max_tokens)
-        budget = ContextBudget(max_tokens=max_tokens)
-
-        # Estimate tokens across project compartments safely
-        try:
-            facts = self.handlers.project_engine.list_facts(project_id)
-        except Exception:
-            facts = []
-
-        try:
-            decisions = self.handlers.project_engine.list_decisions(project_id)
-        except Exception:
-            decisions = []
-        facts_text = " ".join([(f.content if hasattr(f, "content") else getattr(f, "fact_statement", str(f))) for f in facts])
-        decisions_text = " ".join([d.decision + " " + d.rationale for d in decisions])
-
-        facts_tokens = budget.estimate_tokens(facts_text)
-        decisions_tokens = budget.estimate_tokens(decisions_text)
-
-        # Estimate archive tokens
-        archive_tokens = 0
-        proj_dir = self.root_dir / "projects" / project_id / "archive"
-        if proj_dir.exists():
-            for jsonl_file in proj_dir.glob("*.jsonl"):
-                try:
-                    archive_tokens += budget.estimate_tokens(jsonl_file.read_text(encoding="utf-8"))
-                except Exception:
-                    pass
-
-        # Estimate checkpoint tokens
-        cp_tokens = 0
-        cp_dir = self.root_dir / "checkpoints"
-        if cp_dir.exists():
-            for cp_f in cp_dir.glob("*.json"):
-                try:
-                    cp_tokens += budget.estimate_tokens(cp_f.read_text(encoding="utf-8"))
-                except Exception:
-                    pass
-
-        total_used = facts_tokens + decisions_tokens + archive_tokens + cp_tokens
-        status = governor.assess(current_tokens=total_used, max_tokens=max_tokens)
-
-        report = (
-            f"Context Budget Report ({datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')})\n"
-            f"─────────────────────────────────────────\n"
-            f"Model Window:        {max_tokens:,} tokens\n"
-            f"Estimated Used:      {total_used:,} tokens ({100.0 - status.remaining_percent:.1f}%)\n"
-            f"  ├── Project Facts: {facts_tokens:,} tokens\n"
-            f"  ├── Decisions:     {decisions_tokens:,} tokens\n"
-            f"  ├── Archives/Logs: {archive_tokens:,} tokens\n"
-            f"  └── Checkpoints:   {cp_tokens:,} tokens\n"
-            f"Alert Threshold:     {int(max_tokens * 0.85):,} tokens (85%)\n"
-            f"Band:                {status.band.value}\n"
-            f"Status:              {'HIGH_PRESSURE' if status.band.value == 'EMERGENCY' else ('WARNING' if status.band.value == 'CONSERVE' else 'SAFE')}\n"
-            f"Recommendation:      {status.recommended_action}\n"
-        )
-
-        return CommandResponse(
-            success=True,
-            command="budget",
-            data={
-                "project_id": project_id,
-                "max_tokens": max_tokens,
-                "used_tokens": total_used,
-                "remaining_tokens": status.remaining_tokens,
-                "remaining_percent": round(status.remaining_percent, 1),
-                "band": status.band.value,
-                "status": "SAFE" if status.remaining_percent >= 60 else "WARNING",
-                "recommended_action": status.recommended_action,
-                "report": report
-            }
-        )
+        status = ContextBudgetGovernor(default_max_tokens=max_tokens).assess(used, max_tokens)
+        return CommandResponse(success=True, command="budget", data={
+            "project_id": context.data["project_id"], "max_tokens": max_tokens,
+            "used_tokens": used, "remaining_tokens": status.remaining_tokens,
+            "remaining_percent": status.remaining_percent, "band": status.band.value,
+            "status": "WARNING" if used >= max_tokens * .85 else "SAFE",
+            "scope": "assembled_context_block_estimate", "model_usage_measured": False,
+            "recommended_action": status.recommended_action,
+            "report": f"Context Budget Report  -  assembled ContextOS block: approximately {used} tokens of {max_tokens}. Host prompt and output tokens are not measured.",
+        })
 
     # 19. checkpoint
     def _cmd_checkpoint(self, params: Dict[str, Any]) -> CommandResponse:
@@ -637,10 +607,12 @@ class ContextOSCommandService:
             for stage in stages:
                 batch.mark_stage_complete(stage)
             batch.next_action = next_action
-            cp = self.checkpoint_manager.flush_batch(batch)
+            cp = batch.to_checkpoint(checkpoint_id=f"cp-{uuid.uuid4().hex}")
+            cp.project_id = validate_id(params.get("project_id") or "default-project")
+            self.checkpoint_manager.save_checkpoint(cp)
         else:
             from contextos.execution.durable_checkpoint import DurableCheckpoint
-            cp_id = f"cp-{exec_id[:8]}-{task_id}"
+            cp_id = f"cp-{uuid.uuid4().hex}"
             cp = DurableCheckpoint(
                 checkpoint_id=cp_id,
                 execution_id=exec_id,
@@ -648,6 +620,7 @@ class ContextOSCommandService:
                 completed_stages=stages,
                 next_action=next_action
             )
+            cp.project_id = validate_id(params.get("project_id") or "default-project")
             self.checkpoint_manager.save_checkpoint(cp)
 
         return CommandResponse(

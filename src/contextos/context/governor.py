@@ -81,15 +81,5 @@ class ContextBudgetGovernor:
             "action": status.recommended_action,
         }
 
-        if status.band in (BudgetBand.NORMAL, BudgetBand.OPTIMIZE):
-            return result
-
-        # Apply deterministic pruning under pressure
-        pruned = self.pruner.prune_context(result)
-        pruned["_governor"] = {
-            "band": status.band.value,
-            "remaining_percent": round(status.remaining_percent, 1),
-            "action": status.recommended_action,
-            "pruned": True,
-        }
-        return pruned
+        result["_governor"]["pruned"] = current_tokens > limit
+        return DeterministicPruner(max_tokens=limit).prune_context(result)

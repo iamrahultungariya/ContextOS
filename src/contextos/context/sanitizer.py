@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import time
 import uuid
+from contextos.storage.files import contained_path, validate_id, atomic_write
 from typing import Optional
 
 
@@ -106,12 +107,12 @@ class ToolPayloadSanitizer:
             )
 
         # Oversize: Generate attachment storage path
-        cid = call_id or f"{tool_name}_{int(time.time())}_{uuid.uuid4().hex[:6]}"
-        attachment_dir = self.storage_root / "projects" / project_id / "attachments" / chat_id
+        cid = validate_id(call_id) if call_id else f"output_{uuid.uuid4().hex}"
+        attachment_dir = contained_path(self.storage_root, "projects", validate_id(project_id), "attachments", validate_id(chat_id))
         attachment_dir.mkdir(parents=True, exist_ok=True)
         attachment_file = attachment_dir / f"{cid}.log"
 
-        attachment_file.write_text(raw_output, encoding="utf-8", errors="replace")
+        atomic_write(attachment_file, raw_output)
 
         # Extract diagnostics
         error_summary = self.extract_error_summary(raw_output)

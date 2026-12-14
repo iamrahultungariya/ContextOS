@@ -16,7 +16,7 @@ def test_tool_registry_specifications():
 
     record_tool = reg.get("memory.record_fact")
     assert record_tool is not None
-    assert record_tool.side_effect == SideEffectType.IDEMPOTENT_WRITE
+    assert record_tool.side_effect == SideEffectType.NON_IDEMPOTENT_WRITE
 
     # Test filtering by category
     retrieval_tools = reg.list_tools(category="retrieval")

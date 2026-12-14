@@ -5,6 +5,8 @@ Manages chat-level conversation events, message sequences, and scoped working me
 
 from pathlib import Path
 import time
+import sqlite3
+import logging
 from typing import List, Optional
 import uuid
 
@@ -12,6 +14,7 @@ from contextos.models.entities import Chat, ChatMemory, Message, compute_sha256
 from contextos.models.enums import MemoryCategory
 from contextos.storage.db import DatabaseManager
 from contextos.storage.jsonl_archive import JSONLArchive
+from contextos.storage.files import validate_id, file_lock
 
 class ChatMemoryEngine:
     """Manages chat messages and chat-specific short/medium term memory."""
@@ -70,12 +73,14 @@ class ChatMemoryEngine:
         Record a message with atomic sequence numbering, SHA-256 hash,
         and append to both SQLite and the JSONL event archive.
         """
+        validate_id(chat_id)
         now = time.time()
         msg_id = f"msg_{uuid.uuid4().hex[:12]}"
         content_hash = compute_sha256(content)
 
         with self.db_manager.get_project_connection(project_id) as conn:
-            # Atomic sequence determination
+            conn.execute("BEGIN IMMEDIATE")
+            # Serialize sequence allocation with the insertion.
             cursor = conn.cursor()
             cursor.execute(
                 "SELECT COALESCE(MAX(sequence_number), 0) + 1 FROM messages WHERE chat_id = ?;",
@@ -102,6 +107,7 @@ class ChatMemoryEngine:
                     message_type,
                 ),
             )
+            conn.execute("INSERT INTO archive_outbox (message_id, chat_id) VALUES (?, ?)", (msg_id, chat_id))
             conn.commit()
 
         msg = Message(
@@ -117,15 +123,37 @@ class ChatMemoryEngine:
         )
 
         # Write to append-only JSONL archive
-        self.archive.append_message(project_id, chat_id, msg)
+        # SQLite is authoritative. A failed archive export remains in the durable
+        # outbox for retry, so callers do not duplicate an already committed message.
+        try:
+            self.flush_archive(project_id, chat_id)
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            logging.getLogger(__name__).warning("Archive export pending for %s: %s", msg.message_id, exc)
         return msg
 
+    def flush_archive(self, project_id: str, chat_id: str) -> int:
+        archive_path = self.archive.get_archive_path(project_id, chat_id)
+        count = 0
+        with file_lock(archive_path.with_suffix(".outbox.lock")):
+            with self.db_manager.get_project_connection(project_id) as conn:
+                rows = conn.execute("SELECT m.* FROM messages m JOIN archive_outbox o ON o.message_id=m.message_id WHERE m.chat_id=? ORDER BY m.sequence_number", (chat_id,)).fetchall()
+            for row in rows:
+                message = Message(**dict(row))
+                self.archive.append_message(project_id, chat_id, message)
+                with self.db_manager.get_project_connection(project_id) as conn:
+                    conn.execute("DELETE FROM archive_outbox WHERE message_id=?", (message.message_id,))
+                    conn.commit()
+                count += 1
+        return count
+
     def get_messages(
-        self, project_id: str, chat_id: str, limit: Optional[int] = None
+        self, project_id: str, chat_id: str, limit: Optional[int] = None, latest: bool = False
     ) -> List[Message]:
         """Fetch messages in sequence order from SQLite."""
         query = "SELECT * FROM messages WHERE chat_id = ? ORDER BY sequence_number ASC"
         params = [chat_id]
+        if latest:
+            query = "SELECT * FROM messages WHERE chat_id = ? ORDER BY sequence_number DESC"
         if limit:
             query += f" LIMIT {int(limit)}"
 
@@ -147,7 +175,7 @@ class ChatMemoryEngine:
                     )
                 )
 
-        return messages
+        return list(reversed(messages)) if latest else messages
 
     def save_chat_memory(
         self,

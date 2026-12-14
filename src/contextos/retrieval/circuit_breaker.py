@@ -83,6 +83,10 @@ class RetrievalCircuitBreaker:
         Tier 3: RapidFuzz fuzzy in-memory search fallback
         Tier 4: Graceful empty response
         """
+        if mode in {"fts", "structured"}:
+            return {"results": self.hybrid_engine.search(project_id, query, top_k=top_k, mode=mode, category=category), "fidelity": mode, "circuit_state": self.state.value}
+        if mode not in {"hybrid", "semantic"} or not 1 <= top_k <= 100:
+            raise ValueError("Invalid search mode or top_k")
         attempt_vector = self._should_attempt_vector() if mode == "hybrid" else (mode == "semantic")
 
         # Tier 1: Hybrid / Vector attempt
@@ -107,18 +111,8 @@ class RetrievalCircuitBreaker:
 
         # Tier 2: FTS5 Lexical Fallback
         try:
-            fts_results = self.hybrid_engine.fts.search_all(project_id, query, limit=top_k)
-            converted_results = [
-                SearchResult(
-                    id=r["id"],
-                    type=r["type"],
-                    category="general",
-                    content=r["content"],
-                    score=float(r.get("bm25_score", 1.0)),
-                    confidence=0.8,
-                )
-                for r in fts_results
-            ]
+            # Hydrate authoritative rows so superseded facts stay excluded.
+            converted_results = HybridRetrievalEngine.search(self.hybrid_engine, project_id, query, top_k=top_k, mode="fts", category=category)
             return {
                 "results": converted_results,
                 "fidelity": "fts_lexical_fallback",
@@ -130,9 +124,11 @@ class RetrievalCircuitBreaker:
         # Tier 3: RapidFuzz Structured Fallback
         try:
             with self.hybrid_engine.db_manager.get_project_connection(project_id) as conn:
-                facts = conn.execute("SELECT fact_id, category, content FROM project_facts WHERE project_id = ?;", (project_id,)).fetchall()
+                facts = conn.execute("SELECT fact_id, category, content FROM project_facts WHERE project_id = ? AND status = 'active' LIMIT 1000;", (project_id,)).fetchall()
             fuzzy_matches = []
             for f in facts:
+                if category and f["category"] != category:
+                    continue
                 ratio = fuzz.partial_ratio(query.lower(), f["content"].lower())
                 if ratio > 60:
                     fuzzy_matches.append(

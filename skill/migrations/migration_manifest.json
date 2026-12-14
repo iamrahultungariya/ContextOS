@@ -5,6 +5,12 @@
       "name": "001_initial_schema",
       "file": "001_initial_schema.sql",
       "description": "Initial schema migration for ContextOS global and project databases"
+    },
+    {
+      "version": 2,
+      "name": "002_reliability",
+      "file": "002_reliability.sql",
+      "description": "Lexical synchronization, unique sequences and archive outbox"
     }
   ]
 }

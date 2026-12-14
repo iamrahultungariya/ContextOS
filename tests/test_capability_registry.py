@@ -13,10 +13,10 @@ def test_capability_registry_load_and_compact_summary():
     assert cap.enabled is True
     assert cap.interface == "internal"
 
-    # Verify native execution is enabled, subagents explicitly disabled
+    # Verify native execution requires an adapter, subagents explicitly disabled
     native_cap = reg.get("orchestration.native")
     assert native_cap is not None
-    assert native_cap.enabled is True
+    assert native_cap.enabled is False
 
     subagent_cap = reg.get("orchestration.subagents")
     assert subagent_cap is not None

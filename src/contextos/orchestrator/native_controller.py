@@ -29,7 +29,11 @@ class NativeExecutionController:
         ctrl.transition(TaskStatus.RUNNING)
 
         try:
-            output = action_fn(task.inputs) if action_fn else {"status": "executed", "objective": task.objective}
+            if action_fn is None:
+                raise RuntimeError("No execution adapter configured; task was not executed")
+            output = action_fn(task.inputs)
+            if not isinstance(output, dict) or output.get("success") is False:
+                raise ValueError("Executor returned invalid or unsuccessful output")
 
             # Transition to VALIDATING
             ctrl.transition(TaskStatus.VALIDATING)
@@ -77,7 +81,7 @@ class NativeExecutionController:
 
         # Ensure all tasks are marked as read-only / verification
         for t in tasks:
-            is_read_only = t.inputs.get("read_only", True)
+            is_read_only = t.inputs.get("read_only", False)
             if not is_read_only:
                 raise ValueError(
                     f"Task '{t.task_id}' is not read-only; parallel execution rejected to prevent write race conditions."
@@ -93,12 +97,18 @@ class NativeExecutionController:
             return list(executor.map(_run_single, tasks))
 
     def _validate_rules(self, rules: list, output: Dict[str, Any]) -> bool:
-        if not rules:
-            return True
-        for r in rules:
-            rule_name = r.get("rule", "")
-            if rule_name in ("positive_result", "must_be_positive"):
-                val = output.get("value", 0)
-                if isinstance(val, (int, float)) and val <= 0:
+        for rule in rules:
+            name = rule.get("rule", "")
+            if name in ("positive_result", "must_be_positive"):
+                value = output.get("value")
+                if type(value) not in (int, float) or not value > 0:
                     return False
+            elif name == "non_empty_output":
+                if not output:
+                    return False
+            elif name in {"stage_analysis_complete", "changes_verified", "verification_clean", "context_valid", "result_valid"}:
+                if output.get(name) is not True or not output.get("evidence"):
+                    return False
+            else:
+                return False
         return True

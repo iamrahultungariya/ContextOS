@@ -1,0 +1,72 @@
+{
+  "revision": "3ecf99f217e22e848b26ab40f43af1faadebfcf6",
+  "tokenizer": "0.14.0",
+  "encoding": "o200k_base",
+  "records": 50,
+  "full": 2899,
+  "write_payload_tokens": 6388,
+  "ingest_seconds": 5.211,
+  "storage_bytes": 665249,
+  "queries": [
+    {
+      "query": "daemon",
+      "target": "3ecf99f",
+      "git_filtered": 104,
+      "git_call": 28,
+      "call": 29,
+      "response": 169,
+      "total": 198,
+      "matches": 1,
+      "complete_hit": true,
+      "median_ms": 28.0
+    },
+    {
+      "query": "permission",
+      "target": "7ba2056",
+      "git_filtered": 39,
+      "git_call": 28,
+      "call": 29,
+      "response": 106,
+      "total": 135,
+      "matches": 1,
+      "complete_hit": true,
+      "median_ms": 28.11
+    },
+    {
+      "query": "checkpoint",
+      "target": "fae3625",
+      "git_filtered": 211,
+      "git_call": 28,
+      "call": 29,
+      "response": 380,
+      "total": 409,
+      "matches": 3,
+      "complete_hit": true,
+      "median_ms": 28.04
+    },
+    {
+      "query": "bootstrap",
+      "target": "97878ac",
+      "git_filtered": 88,
+      "git_call": 28,
+      "call": 29,
+      "response": 207,
+      "total": 236,
+      "matches": 2,
+      "complete_hit": true,
+      "median_ms": 28.61
+    },
+    {
+      "query": "authorization",
+      "target": "7ba2056",
+      "git_filtered": 36,
+      "git_call": 28,
+      "call": 29,
+      "response": 101,
+      "total": 130,
+      "matches": 1,
+      "complete_hit": false,
+      "median_ms": 27.91
+    }
+  ]
+}

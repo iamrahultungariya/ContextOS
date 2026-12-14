@@ -13,8 +13,9 @@ from .cli_adapter import CLIAdapter
 
 
 class AdapterManager:
-    def __init__(self, workspace_dir: Optional[Path] = None):
+    def __init__(self, workspace_dir: Optional[Path] = None, storage_root: Optional[Path] = None):
         self.workspace_dir = Path(workspace_dir) if workspace_dir else Path.cwd()
+        self.storage_root = Path(storage_root) if storage_root else self.workspace_dir / "contextos"
         self.adapters: Dict[str, BaseAIAdapter] = {
             "claude_desktop": ClaudeDesktopAdapter(),
             "cursor": CursorAdapter(workspace_dir=self.workspace_dir),
@@ -33,6 +34,10 @@ class AdapterManager:
     def install_all(self, backup: bool = True) -> Dict[str, Any]:
         results = {}
         for name, adapter in self.adapters.items():
+            adapter.storage_root = self.storage_root
+            adapter.workspace_dir = self.workspace_dir
+            if not adapter.is_detected():
+                continue
             try:
                 results[name] = adapter.install(backup=backup)
             except Exception as e:

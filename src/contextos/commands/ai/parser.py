@@ -50,15 +50,8 @@ class AISlashCommandParser:
                     data={"subagents_authorized": False}
                 )
 
-            return CommandResponse(
-                success=True,
-                command="subagents",
-                data={
-                    "subagents_authorized": True,
-                    "scope": "current_execution",
-                    "message": "Explicit subagent execution authorized for the current task only."
-                }
-            )
+            request = clean_text[len("/subagents"):].strip().strip('"')
+            return self.service.execute("execute", {"request": request, "subagents": True}, caller="ai")
 
         # Handle /ctx commands
         if clean_text == "/ctx":
@@ -78,24 +71,28 @@ class AISlashCommandParser:
         cmd_name = match.group(1).lower()
         remainder = match.group(2).strip()
 
-        # Parse key=value or positional parameters
-        params: Dict[str, Any] = {}
-        if remainder:
-            try:
-                tokens = shlex.split(remainder)
-                for token in tokens:
-                    if "=" in token:
-                        k, v = token.split("=", 1)
-                        params[k] = v
-                    elif token.startswith("--"):
-                        key = token.lstrip("-")
-                        params[key] = True
-                    else:
-                        params["target"] = token
-            except Exception:
-                params["raw"] = remainder
-
-        resp = self.service.execute(command=cmd_name, params=params, caller="ai")
-        # Ensure subagent authorization is single-task scoped (false for subsequent commands)
-        resp.data["subagents_authorized"] = False
-        return resp
+        # Share argparse types, flags and aliases with the terminal interface.
+        from contextos.commands.cli.dispatcher import CLICommandDispatcher
+        positional = {"execute": "--request", "plan": "--request", "search": "--query", "resume": "--id"}
+        try:
+            tokens = shlex.split(remainder)
+            normalized = []
+            for token in tokens:
+                if "=" in token and token.split("=", 1)[0] in {"project_id", "chat_id", "task_id", "execution_id", "query", "request", "mode", "top_k", "max_tokens", "stage", "next_action"}:
+                    key, value = token.split("=", 1)
+                    normalized.extend(["--" + key.replace("_", "-"), value])
+                else:
+                    normalized.append(token)
+            if normalized and not normalized[0].startswith("--") and cmd_name in positional:
+                normalized.insert(0, positional[cmd_name])
+            parser = CLICommandDispatcher(service=self.service).build_parser()
+            import contextlib, io
+            with contextlib.redirect_stderr(io.StringIO()):
+                args = vars(parser.parse_args([cmd_name, *normalized]))
+            command = args.pop("command")
+            command = {"recover": "resume", "init-project": "init", "create-checkpoint": "checkpoint"}.get(command, command)
+            if not is_direct_user_message and (args.get("subagents") or command not in {"help", "status", "version", "tools", "agents"}):
+                raise ValueError("Command requires direct user authorization")
+            return self.service.execute(command, args, caller="ai")
+        except (ValueError, SystemExit) as exc:
+            return CommandResponse(success=False, command=cmd_name, error=f"Invalid command arguments: {exc}")

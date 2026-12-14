@@ -29,12 +29,10 @@ class AgentRegistry:
 
     def load_defaults(self) -> None:
         manifests_dir = Path(__file__).parent / "manifests"
-        if manifests_dir.exists():
-            for json_file in manifests_dir.glob("*.json"):
-                try:
-                    content = json_file.read_text(encoding="utf-8")
-                    data = json.loads(content)
-                    manifest = AgentManifest(**data)
-                    self.register(manifest)
-                except Exception as e:
-                    pass
+        files = sorted(manifests_dir.glob("*.json"))
+        if not files:
+            raise FileNotFoundError("Agent manifests missing")
+        for json_file in files:
+            manifest = AgentManifest.model_validate_json(json_file.read_text(encoding="utf-8"))
+            if self.get(manifest.agent_id) != manifest:
+                self.register(manifest)

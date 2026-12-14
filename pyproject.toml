@@ -1,20 +1,22 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=77.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "contextos"
 version = "2.0.0"
-description = "ContextOS 2.0: Autonomous Execution, Orchestration & Zero-Friction Architecture"
+description = "Local project memory, retrieval, and explicit execution adapters for AI workflows"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "pydantic>=2.0.0",
-    "pyyaml>=6.0",
-    "sqlite-vec>=0.1.9",
-    "fastembed>=0.9.0",
-    "mcp>=2.0.0",
-    "rapidfuzz>=3.0.0",
+    "pydantic>=2.0.0,<3",
+    "pyyaml>=6.0,<7",
+    "sqlite-vec>=0.1.9,<0.2",
+    "fastembed>=0.9.0,<1",
+    "mcp>=2.0.0,<3",
+    "rapidfuzz>=3.0.0,<4",
 ]
 
 [tool.setuptools.packages.find]
@@ -27,3 +29,12 @@ contextos = "contextos.cli:main"
 pythonpath = ["src", "."]
 testpaths = ["tests"]
 asyncio_default_fixture_loop_scope = "function"
+
+[tool.setuptools.package-data]
+contextos = ["capabilities/*.json", "tools/*.json", "agents/manifests/*.json"]
+
+[tool.setuptools.cmdclass]
+build_py = "contextos.build_support.BuildPy"
+
+[project.optional-dependencies]
+test = ["pytest>=8", "pytest-asyncio>=0.24"]

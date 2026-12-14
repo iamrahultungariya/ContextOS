@@ -43,6 +43,6 @@ class CapabilityRegistry:
         disabled_caps = [c.id for c in self._capabilities.values() if not c.enabled]
         summary = (
             f"ContextOS 2.0 Capabilities: Enabled=[{','.join(enabled_caps)}] | "
-            f"Disabled=[{','.join(disabled_caps)}]. Default: native execution."
+            f"Disabled=[{','.join(disabled_caps)}]. Execution requires a host adapter."
         )
         return summary

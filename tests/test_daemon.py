@@ -49,3 +49,42 @@ def test_local_embedding_service_uses_daemon_when_available():
     res_query = service.embed_query("sample query")
     assert res_query == [4.0, 5.0, 6.0]
     assert service._model is None
+
+
+def test_daemon_socket_authentication_and_model_identity(tmp_path, monkeypatch):
+    import json
+    import socket
+    import threading
+    import contextos.daemon as module
+    monkeypatch.setattr(module, "_token_path", lambda port: tmp_path / "daemon.token")
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        port = reservation.getsockname()[1]
+    class Model:
+        def embed(self, texts):
+            return iter([[1.0, 2.0] for _ in texts])
+        def query_embed(self, query):
+            return iter([[1.0, 2.0]])
+    daemon = EmbeddingDaemon(port=port, model_id="test-model")
+    monkeypatch.setattr(daemon, "_get_model", lambda: Model())
+    thread = threading.Thread(target=daemon.run_server, daemon=True)
+    thread.start()
+    client = EmbeddingDaemonClient(port=port)
+    try:
+        deadline = time.monotonic() + 5
+        while not client.is_running() and time.monotonic() < deadline:
+            time.sleep(.01)
+        assert client.is_running()
+        with socket.create_connection(("127.0.0.1", port), timeout=2) as connection:
+            connection.sendall(b'{"action":"stop","token":"invalid"}\n')
+            assert "authentication" in json.loads(connection.recv(4096))["error"].lower()
+        assert client.is_running()
+        client.expected_model = "different-model"
+        assert client.embed_query("hello") is None
+        client.expected_model = "test-model"
+        assert client.embed_query("hello") == [1.0, 2.0]
+    finally:
+        client.expected_model = None
+        client.stop()
+        thread.join(timeout=5)
+        assert not thread.is_alive()

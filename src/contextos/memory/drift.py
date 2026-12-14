@@ -6,6 +6,8 @@ marking outdated memories as NEEDS_REVALIDATION or INVALIDATED.
 
 from dataclasses import dataclass
 import hashlib
+import uuid
+from contextos.storage.files import contained_path
 from pathlib import Path
 import time
 from typing import Any, Dict, List, Optional
@@ -48,7 +50,7 @@ class MemoryDriftEngine:
         symbol: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Binds a memory record to a specific disk file and records its baseline hash."""
-        target_file = Path(workspace_root) / relative_file_path
+        target_file = contained_path(Path(workspace_root), relative_file_path)
         if not target_file.is_file():
             raise FileNotFoundError(f"Cannot anchor to non-existent file {target_file}")
 
@@ -72,7 +74,7 @@ class MemoryDriftEngine:
                 );
                 """
             )
-            anchor_id = f"anc_{memory_id[:8]}_{int(now)}"
+            anchor_id = f"anc_{uuid.uuid4().hex}"
             conn.execute(
                 """
                 INSERT OR REPLACE INTO memory_anchors (
@@ -139,7 +141,7 @@ class MemoryDriftEngine:
                 s_symbol = r["source_symbol"]
                 expected_hash = r["source_hash"]
 
-                disk_path = workspace_root / s_file
+                disk_path = contained_path(workspace_root, s_file)
                 if not disk_path.exists():
                     status = "INVALIDATED"
                     actual_hash = None

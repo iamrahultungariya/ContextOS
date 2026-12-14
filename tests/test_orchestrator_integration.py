@@ -1,10 +1,10 @@
 import pytest
 from pathlib import Path
 
-def test_command_service_orchestration_integration(tmp_path: Path):
+def test_command_service_orchestration_integration(tmp_path: Path, executor):
     from contextos.commands.service import ContextOSCommandService
 
-    svc = ContextOSCommandService(root_dir=tmp_path)
+    svc = ContextOSCommandService(root_dir=tmp_path, executor=executor)
     # Plan via orchestrator
     plan_res = svc.execute("plan", {"request": "Setup database caching", "mode": "deep"})
     assert plan_res.success is True

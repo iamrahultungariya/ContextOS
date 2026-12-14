@@ -10,7 +10,10 @@
       "activation": "automatic",
       "input_schema": "memory_search.v1",
       "output_schema": "memory_results.v1",
-      "dependencies": ["sqlite-vec", "fastembed"]
+      "dependencies": [
+        "sqlite-vec",
+        "fastembed"
+      ]
     },
     {
       "id": "memory.record",
@@ -21,7 +24,9 @@
       "activation": "automatic",
       "input_schema": "memory_record.v1",
       "output_schema": "memory_record_res.v1",
-      "dependencies": ["sqlite"]
+      "dependencies": [
+        "sqlite"
+      ]
     },
     {
       "id": "execution.plan",
@@ -37,8 +42,8 @@
     {
       "id": "orchestration.native",
       "name": "Native Execution Controller",
-      "description": "Default native single-agent sequential execution",
-      "enabled": true,
+      "description": "Sequential execution through a host-supplied adapter; unavailable by default",
+      "enabled": false,
       "interface": "internal",
       "activation": "automatic",
       "input_schema": "native_exec.v1",
@@ -59,13 +64,15 @@
     {
       "id": "recovery.checkpoint",
       "name": "Persistent Checkpoint Recovery",
-      "description": "Durable execution checkpoint persistence and conflict-free recovery",
+      "description": "Checkpoint state restoration; does not automatically replay external side effects",
       "enabled": true,
       "interface": "internal",
       "activation": "automatic",
       "input_schema": "checkpoint.v1",
       "output_schema": "checkpoint_res.v1",
-      "dependencies": ["sqlite"]
+      "dependencies": [
+        "sqlite"
+      ]
     }
   ]
 }

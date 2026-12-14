@@ -23,9 +23,12 @@ class VectorSearcher:
         self.db_manager = db_manager
         self.embedding_service = embedding_service or LocalEmbeddingService(dimensions=dimensions)
         self.dimensions = dimensions
+        self._initialized = set()
 
     def initialize_tables(self, project_id: str) -> None:
         """Create sqlite-vec virtual table if not exists."""
+        if project_id in self._initialized:
+            return
         with self.db_manager.get_project_connection(project_id) as conn:
             conn.execute(
                 f"""
@@ -36,6 +39,7 @@ class VectorSearcher:
                 """
             )
             conn.commit()
+        self._initialized.add(project_id)
 
     def index_item(
         self,
@@ -93,14 +97,14 @@ class VectorSearcher:
 
                 for r in rows:
                     dist = float(r["distance"])
-                    # Cosine distance ranges from 0.0 to 2.0; similarity is 1.0 - (dist / 2.0)
-                    sim = max(0.0, 1.0 - (dist / 2.0))
+                    # vec0 defaults to L2 distance; expose a monotonic bounded score.
+                    sim = 1.0 / (1.0 + dist)
                     results.append({
                         "id": r["item_id"],
                         "distance": dist,
                         "similarity": sim,
                     })
             except Exception:
-                pass
+                raise
 
         return results

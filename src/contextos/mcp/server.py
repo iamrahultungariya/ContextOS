@@ -11,7 +11,7 @@ from contextos.mcp.tools import ContextOSToolHandlers
 def create_mcp_server(handlers: Optional[ContextOSToolHandlers] = None) -> MCPServer:
     """Create and configure the ContextOS MCPServer with all registered tools."""
     tool_handlers = handlers or ContextOSToolHandlers()
-    server = MCPServer("contextos", version="1.0.0")
+    server = MCPServer("contextos", version="2.0.0")
 
     @server.tool(name="contextos_init_project", description="Initialize a ContextOS project workspace, directories, and schema.")
     def init_project(project_id: str, name: str, description: str = "") -> Dict[str, Any]:
@@ -61,7 +61,7 @@ def create_mcp_server(handlers: Optional[ContextOSToolHandlers] = None) -> MCPSe
     def export_snapshot(project_id: str, chat_id: Optional[str] = None) -> Dict[str, Any]:
         return tool_handlers.export_snapshot(project_id, chat_id)
 
-    @server.tool(name="contextos_verify_integrity", description="Perform SQLite integrity checks and verify JSONL hash chaining.")
+    @server.tool(name="contextos_verify_integrity", description="Perform SQLite integrity checks and verify archive integrity against stored messages.")
     def verify_integrity(project_id: str, chat_id: Optional[str] = None) -> Dict[str, Any]:
         return tool_handlers.verify_integrity(project_id, chat_id)
 

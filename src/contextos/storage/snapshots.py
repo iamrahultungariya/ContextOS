@@ -4,7 +4,9 @@ Generates human-readable Markdown snapshots for project state and chat state.
 """
 
 from pathlib import Path
+from contextos.storage.files import validate_id
 import time
+import uuid
 from typing import Dict, List, Optional
 from contextos.storage.db import DatabaseManager
 
@@ -19,7 +21,7 @@ class SnapshotManager:
         proj_dir = self.db_manager.ensure_project_directories(project_id)
         snapshots_dir = proj_dir / "snapshots"
         ts = int(time.time())
-        snapshot_file = snapshots_dir / f"project_state_{ts}.md"
+        snapshot_file = snapshots_dir / f"project_state_{ts}_{uuid.uuid4().hex}.md"
         latest_file = snapshots_dir / "latest.md"
 
         with self.db_manager.get_project_connection(project_id) as conn:
@@ -107,10 +109,11 @@ class SnapshotManager:
         """
         Generate chat state snapshot strictly conforming to Section 6 Chat State Template.
         """
+        validate_id(chat_id)
         proj_dir = self.db_manager.ensure_project_directories(project_id)
         snapshots_dir = proj_dir / "snapshots"
         ts = int(time.time())
-        snapshot_file = snapshots_dir / f"chat_{chat_id}_{ts}.md"
+        snapshot_file = snapshots_dir / f"chat_{chat_id}_{ts}_{uuid.uuid4().hex}.md"
         latest_file = snapshots_dir / f"chat_{chat_id}_latest.md"
 
         objective = "Unspecified objective"

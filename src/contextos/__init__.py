@@ -1,6 +1,2 @@
-"""
-ContextOS: Cognitive Context & Memory Orchestration System
-Version: 1.0.0
-"""
-
-__version__ = "1.0.0"
+"""ContextOS local project memory infrastructure."""
+__version__ = "2.0.0"

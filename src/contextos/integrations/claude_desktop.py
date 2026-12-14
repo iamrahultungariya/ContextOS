@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextos.storage.files import atomic_write
 import json
 import os
 import platform
@@ -40,19 +41,21 @@ class ClaudeDesktopAdapter(BaseAIAdapter):
                     self.create_backup(path)
                 try:
                     data = json.loads(path.read_text(encoding="utf-8"))
-                except Exception:
-                    data = {}
+                except Exception as exc:
+                    raise ValueError("Invalid editor config; original preserved") from exc
 
-            if "mcpServers" not in data or not isinstance(data["mcpServers"], dict):
-                data["mcpServers"] = {}
+            if not isinstance(data, dict) or ("mcpServers" in data and not isinstance(data["mcpServers"], dict)):
+                raise ValueError("Invalid editor config shape; original preserved")
+            data.setdefault("mcpServers", {})
 
             # Set ContextOS stdio server while strictly preserving existing servers
             data["mcpServers"]["contextos"] = {
                 "command": sys.executable,
-                "args": ["-m", "contextos.mcp.server"]
+                "args": ["-m", "contextos.mcp.server"],
+                "env": {"CONTEXTOS_ROOT": str(Path(getattr(self, "storage_root", None) or Path.cwd() / "contextos").resolve()), "CONTEXTOS_WORKSPACE": str(Path(getattr(self, "workspace_dir", Path.cwd())).resolve())}
             }
 
-            path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            atomic_write(path, json.dumps(data, indent=2))
             return {
                 "success": True,
                 "adapter": self.name,

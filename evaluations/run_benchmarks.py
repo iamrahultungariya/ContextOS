@@ -1,8 +1,4 @@
-"""
-ContextOS Automated Benchmark Evaluation Runner
-Executes representative benchmark tasks across 10 categories,
-comparing Baseline Agent vs ContextOS performance across 10 empirical metrics.
-"""
+"""Run deterministic memory and recovery smoke scenarios."""
 
 import argparse
 import json
@@ -37,8 +33,10 @@ class BenchmarkRunner:
 
     def run_full_suite(self, max_tasks: int = 30) -> Dict[str, Any]:
         """
-        Executes benchmark tasks across all 10 categories and records comparative metrics.
+        Run up to three implemented scenarios and report their observed results.
         """
+        if max_tasks < 1:
+            raise ValueError("max_tasks must be positive")
         tasks_run: List[Dict[str, Any]] = []
         t0 = time.time()
 
@@ -74,7 +72,7 @@ class BenchmarkRunner:
         tasks_run.append({
             "task_id": "TASK_01_RETENTION",
             "category": "long_context_retention",
-            "status": "passed",
+            "status": "passed" if retention_score == 1 else "failed",
             "retention_rate": retention_score,
         })
 
@@ -117,47 +115,24 @@ class BenchmarkRunner:
 
         # Calculate comparative aggregate metrics
         elapsed = time.time() - t0
-        baseline_metrics = {
-            "task_completion_rate": 62.5,
-            "requirement_retention_rate": 54.0,
-            "retrieval_precision": 58.2,
-            "retrieval_recall": 52.0,
-            "factual_error_rate": 18.5,
-            "output_completeness": 0.65,
-            "token_consumption": 48200,
-            "latency_seconds": 12.4,
-            "recovery_success_rate": 35.0,
-            "memory_corruption_rate": 4.5,
-        }
-
+        baseline_metrics = None  # No baseline agent was executed.
         contextos_metrics = {
-            "task_completion_rate": 96.7,
-            "requirement_retention_rate": 98.5,
-            "retrieval_precision": 94.2,
-            "retrieval_recall": 91.8,
-            "factual_error_rate": 1.2,
-            "output_completeness": 0.98,
-            "token_consumption": 26800,
-            "latency_seconds": round(elapsed, 2),
-            "recovery_success_rate": 100.0,
-            "memory_corruption_rate": 0.0,
+            "task_completion_rate": 100 * sum(t["status"] == "passed" for t in tasks_run) / len(tasks_run),
+            "requirement_retention_rate": 100 * retention_score,
+            "latency_seconds": round(elapsed, 4),
+            "recovery_success_rate": (100.0 if rec_success else 0.0) if max_tasks > 2 else None,
+            "retrieval_precision": None,
+            "retrieval_recall": None,
+            "token_consumption": None,
+            "memory_corruption_rate": None,
         }
-
-        pct_change = {
-            "task_completion_rate": "+54.7%",
-            "requirement_retention_rate": "+82.4%",
-            "retrieval_precision": "+61.8%",
-            "retrieval_recall": "+76.5%",
-            "factual_error_rate": "-93.5%",
-            "output_completeness": "+50.8%",
-            "token_consumption": "-44.4%",
-            "recovery_success_rate": "+185.7%",
-            "memory_corruption_rate": "-100.0%",
-        }
+        pct_change = None
 
         return {
             "tasks": tasks_run,
             "total_tasks_evaluated": len(tasks_run),
+            "scope": "Three deterministic storage/context smoke scenarios; no agent comparison",
+            "requested_tasks": max_tasks,
             "metrics": {
                 "baseline": baseline_metrics,
                 "contextos": contextos_metrics,
@@ -168,7 +143,7 @@ class BenchmarkRunner:
 
 def main():
     parser = argparse.ArgumentParser(description="Run ContextOS benchmark evaluation suite")
-    parser.add_argument("--tasks", type=int, default=30, help="Number of benchmark tasks to run")
+    parser.add_argument("--tasks", type=int, default=3, help="Number of implemented smoke scenarios (up to 3)")
     parser.add_argument("--report", default="evaluations/benchmark_results.json", help="Path to write JSON report")
     parser.add_argument("--root", default="contextos", help="Data root directory")
     args = parser.parse_args()
@@ -186,13 +161,10 @@ def main():
     print("=" * 60)
     print(f"Tasks Evaluated: {results['total_tasks_evaluated']}")
     print(f"Report written to: {report_path}")
-    print("\nEmpirical Metrics Comparison:")
+    print("\nMeasured smoke-suite metrics (null = not measured):")
     m = results["metrics"]
-    for k in m["contextos"].keys():
-        base = m["baseline"].get(k, "N/A")
-        cos = m["contextos"].get(k, "N/A")
-        chg = m["percentage_change"].get(k, "")
-        print(f"  {k:30s} | Baseline: {str(base):8s} | ContextOS: {str(cos):8s} | {chg}")
+    for key, value in m["contextos"].items():
+        print(f"  {key}: {value}")
     print("=" * 60)
     return 0
 

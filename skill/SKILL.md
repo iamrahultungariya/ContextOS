@@ -5,9 +5,12 @@ description: Cognitive Context & Memory Orchestration System (Hybrid Local-First
 
 # ContextOS
 
-## Cognitive Context & Memory Orchestration System (v1.0)
+## Project Memory Workflow (v2.0 developer alpha)
 
 ContextOS is a local-first memory and execution orchestration system designed to prevent context degradation, maintain long-term project continuity, and enforce reasoning consistency during complex multi-stage tasks.
+
+### Runtime contract
+These instructions guide the host agent; they do not install an execution backend. Read the project README for implemented behavior. Record and retrieve context through explicit MCP calls. `execute` requires a host-supplied adapter; unsupported subagents fail explicitly. `resume` restores state and never claims to replay work. Verification requires supplied test and review evidence. Checksums detect corruption, not adversarial rewriting. Token counts are estimates. Do not present design protocols or historical benchmark percentages as measured guarantees.
 
 ### Non-Negotiable Operating Principles
 1. **Never spawn subagents:** All stages and operations are performed sequentially by the single active agent model.
@@ -21,7 +24,7 @@ ContextOS is a local-first memory and execution orchestration system designed to
 
 ## 1. Execution Modes
 
-ContextOS automatically routes tasks into three execution modes:
+The host can route tasks into three execution modes:
 - **Quick Mode:** Minor edits, typo fixes, short questions. If unspecified, prompt the user:
   - `A. Quick response — minimal planning and faster execution.`
   - `B. Deep thinking — additional analysis, planning, and verification.`
@@ -72,7 +75,7 @@ Refer to [retrieval-protocol.md](references/retrieval-protocol.md).
 ## 5. Checkpoints, Recovery & 4-Pass Verification
 
 - Long tasks checkpoint progress, completed items, pending items, and referenced file hashes.
-- If interrupted, recover from the latest checkpoint and resume the earliest incomplete stage without repeating completed work.
+- If interrupted, restore checkpoint state, inspect file conflicts, and let the host reconcile side effects before continuing.
 - Every deliverable must pass 4 verification passes:
   1. **Pass 1: Completeness** (All requirements satisfied)
   2. **Pass 2: Accuracy** (Test execution verified)

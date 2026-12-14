@@ -4,6 +4,8 @@ Enables crash-safe session resumption across process interruptions without resta
 """
 
 import json
+import yaml
+from contextos.storage.files import atomic_write
 from pathlib import Path
 import time
 from typing import Any, Dict, List, Optional
@@ -87,15 +89,7 @@ class CheckpointRecoveryEngine:
         # Write YAML checkpoint snapshot to disk
         proj_dir = self.db_manager.ensure_project_directories(project_id)
         cp_yaml = proj_dir / "checkpoints" / f"{cp_id}.yaml"
-        with open(cp_yaml, "w", encoding="utf-8") as f:
-            f.write(f"# ContextOS Checkpoint {cp_id}\n")
-            f.write(f"checkpoint_id: {cp_id}\n")
-            f.write(f"project_id: {project_id}\n")
-            f.write(f"chat_id: {chat_id}\n")
-            f.write(f"task_id: {task_id}\n")
-            f.write(f"stage_id: {stage_id}\n")
-            f.write(f"next_action: \"{next_action}\"\n")
-            f.write(f"timestamp: {now}\n")
+        atomic_write(cp_yaml, yaml.safe_dump({"checkpoint_id": cp_id, "project_id": project_id, "chat_id": chat_id, "task_id": task_id, "stage_id": stage_id, "next_action": next_action, "timestamp": now}, allow_unicode=True))
 
         return TaskCheckpoint(
             checkpoint_id=cp_id,

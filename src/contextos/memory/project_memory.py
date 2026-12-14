@@ -133,6 +133,7 @@ class ProjectMemoryEngine:
         project_id: str,
         category: Optional[str] = None,
         status: str = "active",
+        limit: Optional[int] = None,
     ) -> List[ProjectFact]:
         """List project facts, filtered by category and active status."""
         query = "SELECT * FROM project_facts WHERE project_id = ? AND status = ?"
@@ -140,7 +141,10 @@ class ProjectMemoryEngine:
         if category:
             query += " AND category = ?"
             params.append(category)
-        query += " ORDER BY confidence DESC, updated_at DESC;"
+        query += " ORDER BY confidence DESC, updated_at DESC"
+        if limit is not None:
+            query += " LIMIT ?"
+            params.append(max(0, int(limit)))
 
         facts: List[ProjectFact] = []
         with self.db_manager.get_project_connection(project_id) as conn:
@@ -220,7 +224,7 @@ class ProjectMemoryEngine:
         )
 
     def list_decisions(
-        self, project_id: str, status: str = "active"
+        self, project_id: str, status: str = "active", limit: Optional[int] = None
     ) -> List[Decision]:
         """List decisions for a project."""
         query = "SELECT * FROM decisions WHERE project_id = ?"
@@ -228,7 +232,10 @@ class ProjectMemoryEngine:
         if status != "all":
             query += " AND status = ?"
             params.append(status)
-        query += " ORDER BY timestamp DESC;"
+        query += " ORDER BY timestamp DESC"
+        if limit is not None:
+            query += " LIMIT ?"
+            params.append(max(0, int(limit)))
 
         decisions: List[Decision] = []
         with self.db_manager.get_project_connection(project_id) as conn:
